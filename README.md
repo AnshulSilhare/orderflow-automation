@@ -30,35 +30,29 @@ flowchart LR
 
 ## After: every step has an owner and a time limit
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Sales
     A[Order entered]
   end
   subgraph Accounts
-    B{Credit OK?}
-    B1[Credit approver decides]
+    direction LR
+    B{Credit OK?} -- No --> B1[Approver decides]
   end
   subgraph Warehouse
-    C{In stock?}
-    C1[Backorder with expected date]
-    D[Pick and stage]
+    direction LR
+    C{In stock?} -- No --> C1[Backorder with expected date]
   end
   subgraph Transport
-    E[Dispatch]
+    D[Pick, stage and dispatch]
   end
-  subgraph OrderFlow
-    F[Timer, reminder and escalation at each step]
-    G[AI suggests delay reason]
-    H[Person confirms reason]
-    I[Delay report by step and owner]
-  end
-  A --> B
-  B -- Yes --> C
-  B -- No --> B1 --> C
-  C -- Yes --> D
-  C -- No --> C1 --> D
-  D --> E
-  F -. late .-> G --> H --> I
+  A --> Accounts --> Warehouse --> Transport
+```
+
+If any step runs past its time limit:
+
+```mermaid
+flowchart LR
+  F[Reminder, then escalation to the step owner] --> G[AI reads notes and suggests a reason] --> H[Person confirms or corrects] --> I[Delay report by step and owner]
 ```
 
 ## Version 1 scope
@@ -83,4 +77,5 @@ Dummy orders with known delays and known reasons. Results to be reported here: l
 
 ## Author
 **Anshul Silhare** - PGDM Research & Business Analytics, WeSchool Mumbai
+
 [LinkedIn](https://www.linkedin.com/in/anshul-silhare) | [GitHub](https://github.com/AnshulSilhare)

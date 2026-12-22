@@ -1,2 +1,86 @@
-# orderflow-automation
-Tracks every order from credit check to dispatch, so each delay has a clear reason and owner. In development, dummy data only.
+# OrderFlow - Order-to-Dispatch Automation
+
+**Tracks every order through credit check, stock or backorder, picking and dispatch, so each delay has a clear reason and a clear owner.**
+
+> **Status: in development (started December 2026).** The design below is ready. Features are ticked off as they are built and tested. All customers, orders and amounts are dummy data.
+
+## Why I am building this
+During an internship I studied order delays and found that more time was spent inside the company than in transport. The internal time was not split by step, so it was hard to say which step was slow or who owned the delay. I recommended tracking each step separately. This project builds that idea as a working app, using dummy data only.
+
+## Before: delays are visible, reasons are not
+A simplified example of a typical manual process:
+
+```mermaid
+flowchart LR
+  subgraph Sales
+    A[Order entered in ERP]
+  end
+  subgraph Accounts
+    B[Credit check by call or email]
+  end
+  subgraph Warehouse
+    C[Stock checked by hand]
+    D[Pick, pack and load]
+  end
+  subgraph Transport
+    E[Dispatch]
+  end
+  A --> B --> C --> D --> E
+```
+
+## After: every step has an owner and a time limit
+```mermaid
+flowchart LR
+  subgraph Sales
+    A[Order entered]
+  end
+  subgraph Accounts
+    B{Credit OK?}
+    B1[Credit approver decides]
+  end
+  subgraph Warehouse
+    C{In stock?}
+    C1[Backorder with expected date]
+    D[Pick and stage]
+  end
+  subgraph Transport
+    E[Dispatch]
+  end
+  subgraph OrderFlow
+    F[Timer, reminder and escalation at each step]
+    G[AI suggests delay reason]
+    H[Person confirms reason]
+    I[Delay report by step and owner]
+  end
+  A --> B
+  B -- Yes --> C
+  B -- No --> B1 --> C
+  C -- Yes --> D
+  C -- No --> C1 --> D
+  D --> E
+  F -. late .-> G --> H --> I
+```
+
+## Version 1 scope
+- [ ] Order board showing the current step, owner and time left
+- [ ] Rules for credit check, stock check and backorder
+- [ ] Time limit for each step, with a reminder and then escalation
+- [ ] AI agent that reads order notes and suggests a delay reason
+- [ ] A person confirms or corrects every AI suggestion, and the change is logged
+- [ ] Dashboard: average time by step, late orders, top delay reasons
+- [ ] User guide and SOP for each role
+
+## Design rules
+1. Rules decide the flow. AI only reads notes and suggests a reason.
+2. No AI suggestion is saved until a person confirms it.
+3. Every status change records who did it and when.
+
+## Planned stack
+Python, FastAPI, PostgreSQL, Gemini API, Render
+
+## How it will be tested
+Dummy orders with known delays and known reasons. Results to be reported here: late orders caught, correct AI suggestions, and end-to-end test cases passed.
+
+## Author
+**Anshul Silhare** - PGDM Research & Business Analytics, WeSchool Mumbai
+[LinkedIn](https://www.linkedin.com/in/anshul-silhare) | [GitHub](https://github.com/AnshulSilhare)

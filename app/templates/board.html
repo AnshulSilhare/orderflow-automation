@@ -41,7 +41,7 @@
       {% for order, clock in col.cards %}
       <a class="card {{ clock.tone }}" href="/orders/{{ order.order_no }}">
         <b>{{ order.order_no }}</b>
-        <span>{{ order.customer.name }}</span>
+        <span>{{ order.customer.name or "No customer yet" }}</span>
         <span>{{ order.value | rupees }}</span>
         <span class="muted">{{ clock.log.owner_role }}</span>
         {% if order.current_step == "BACKORDER_WAIT" %}<span class="muted">Stock due {{ order.expected_stock_date | day }}</span>{% elif order.current_step == "BACKORDER_DATE" %}<span class="muted">Needs a date</span>{% endif %}
@@ -70,7 +70,7 @@
       <h3>Cancelled <span>{{ cancelled | length }}</span></h3>
       <div class="grid">
         {% for order in cancelled %}
-        <a class="card small-card" href="/orders/{{ order.order_no }}"><b>{{ order.order_no }}</b><span>{{ order.customer.name }}</span><span class="muted">{{ order.steps[-1].finished_at | day }}, {{ order.value | rupees }}</span><span class="st hollow">Credit rejected</span></a>
+        <a class="card small-card" href="/orders/{{ order.order_no }}"><b>{{ order.order_no }}</b><span>{{ order.customer.name }}</span><span class="muted">{{ order.steps[-1].finished_at | day }}, {{ order.value | rupees }}</span><span class="st hollow">{{ 'Credit rejected' if order.steps[-1].result.startswith('Rejected') else 'Cancelled in ' ~ (order.steps[-1].step | step) }}</span></a>
         {% endfor %}
       </div>
     </section>

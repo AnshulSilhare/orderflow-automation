@@ -37,13 +37,13 @@ class Order(Base):
     __tablename__ = "orders"
     id: Mapped[int] = mapped_column(primary_key=True)
     order_no: Mapped[str] = mapped_column(String(20), unique=True)
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"))  # can be empty only in order entry
     value: Mapped[int]
-    promised_date: Mapped[date]
+    promised_date: Mapped[date | None]  # can be empty only in order entry
     current_step: Mapped[str] = mapped_column(String(20), index=True)
     expected_stock_date: Mapped[date | None]
 
-    customer: Mapped[Customer] = relationship()
+    customer: Mapped[Customer | None] = relationship()
     lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.id")
     steps: Mapped[list["StepLog"]] = relationship(order_by="StepLog.id")
     notes: Mapped[list["Note"]] = relationship(order_by="Note.created_at")
@@ -70,7 +70,7 @@ class StepLog(Base):
     started_at: Mapped[datetime]
     due_at: Mapped[datetime]
     finished_at: Mapped[datetime | None]
-    result: Mapped[str | None] = mapped_column(String(200))
+    result: Mapped[str | None] = mapped_column(String(600))
     reminded_at: Mapped[datetime | None]
     escalated_at: Mapped[datetime | None]
 
@@ -128,7 +128,7 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(30))
     old: Mapped[str | None] = mapped_column(String(30))
     new: Mapped[str | None] = mapped_column(String(30))
-    reason: Mapped[str | None] = mapped_column(String(200))
+    reason: Mapped[str | None] = mapped_column(String(600))
     by_role: Mapped[str] = mapped_column(String(20))
     at: Mapped[datetime]
 

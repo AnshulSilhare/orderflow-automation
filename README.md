@@ -64,7 +64,7 @@ flowchart LR
 
 ## Version 1 scope
 - [x] Order board showing the current step, owner and time left
-- [ ] Rules for credit check, stock check and backorder
+- [x] Rules for credit check, stock check and backorder
 - [ ] Time limit for each step, with a reminder and then escalation
 - [ ] AI agent that reads order notes and suggests a delay reason
 - [ ] A person confirms or corrects every AI suggestion, and the change is logged
@@ -75,6 +75,16 @@ flowchart LR
 1. Rules decide the flow. AI only reads notes and suggests a reason.
 2. No AI suggestion is saved until a person confirms it.
 3. Every status change records who did it and when.
+
+## How the rules work
+- **Order entry:** an order needs a customer, at least one item and a promised date before it can move.
+- **Credit check:** hold if outstanding + the customer's other open orders that passed credit + this order is more than the credit limit, or if the oldest bill is more than 15 days overdue.
+- **Stock check:** available = on hand minus reserved. Every item is reserved, or the whole order goes to backorder.
+- **Backorder:** Planning sets a date, enters what arrived, and the stock rule runs again.
+- **Dispatch:** stock goes down and the order value is added to the customer's outstanding amount.
+- **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
+- **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
+- **Double click:** each button works once, for one visit to one step.
 
 ## Planned stack
 Python, FastAPI, PostgreSQL, Gemini API, Render

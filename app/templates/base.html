@@ -20,7 +20,15 @@
   <button class="page" id="theme" type="button"><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></svg><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></svg><span></span></button>
 </nav>
 <main class="wrap" id="main">
-<p class="demo">Demo with dummy data. All customers, orders and amounts are made up.</p>
+<div class="demo">
+  <p>Demo with dummy data. Anyone can pick a role here, a real version needs logins.</p>
+  <form method="post" action="/role">
+    <label for="role">Your role</label>
+    <select id="role" name="role"><option value="">Only viewing</option>{% for name in roles %}<option{% if name == role %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+    <input type="hidden" name="back" value="{{ request.url.path if request.method == 'POST' else request.url.path ~ ('?' ~ request.url.query if request.url.query and 'saved' not in request.query_params else '') }}">
+    <button class="btn">Set role</button>
+  </form>
+</div>
 {% block main %}{% endblock %}
 </main>
 </body>

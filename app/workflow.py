@@ -18,6 +18,24 @@ NAMES = {step: name for step, (name, _, _) in STEPS.items()} | {DISPATCHED: "Dis
 # The way through when nothing goes wrong
 NORMAL_PATH = ["ORDER_ENTRY", "CREDIT_CHECK", "STOCK_CHECK", "PICKING", "STAGING"]
 
+# What can be done in each step. The server picks the next step, never the browser.
+ACTIONS = {
+    "ORDER_ENTRY": ["confirm"],
+    "CREDIT_CHECK": ["check_credit"],
+    "CREDIT_HOLD": ["release", "reject"],
+    "STOCK_CHECK": ["check_stock"],
+    "BACKORDER_DATE": ["set_date"],
+    "BACKORDER_WAIT": ["arrived"],
+    "PICKING": ["picked"],
+    "STAGING": ["dispatch"],
+}
+AFTER_CREDIT = ["STOCK_CHECK", "BACKORDER_DATE", "BACKORDER_WAIT", "PICKING", "STAGING"]  # these orders count in the credit check
+STOCK_RESERVED = ["PICKING", "STAGING"]
+
+MANAGER = "Manager"
+CANCEL_ROLES = ["Sales", MANAGER]
+ROLES = [*dict.fromkeys(owner for _, owner, _ in STEPS.values()), MANAGER]
+
 # Columns for open orders. The two backorder steps share one column.
 COLUMNS = [
     ("Order entry", ["ORDER_ENTRY"]),

@@ -9,8 +9,9 @@ from datetime import timedelta
 from pathlib import Path
 
 from app.models import (AuditLog, Base, Customer, Item, Note, Order, OrderLine, Session, StepLimit, StepLog, engine)
+from app.rules import credit_check
 from app.timing import add_hours, end_of_day, now
-from app.workflow import CANCELLED, DISPATCHED, STEPS
+from app.workflow import CANCELLED, DISPATCHED, STEPS, STOCK_RESERVED
 
 PLANTED = Path(__file__).with_name("planted.csv")
 
@@ -89,14 +90,6 @@ NOTES = {  # case: (step the note belongs to, texts)
 }
 
 
-def rupees(amount: int) -> str:
-    """125000 -> 1,25,000"""
-    head, tail = str(amount)[:-3], str(amount)[-3:]
-    while len(head) > 2:
-        head, tail = head[:-2], f"{head[-2:]},{tail}"
-    return f"{head},{tail}" if head else tail
-
-
 def finished_plan(rng, case, rejected):
     """Steps and hours of a finished order. Only the step with the planted problem runs long."""
     hours = lambda low, high: round(rng.uniform(low, high), 2)
@@ -128,8 +121,9 @@ def seed(session, at=None):
     session.add_all(customers + items)
     session.add_all(StepLimit(step=step, owner_role=owner, limit_hours=limit) for step, (_, owner, limit) in STEPS.items())
 
-    for n in range(1, 61):
-        add_order(session, rng, n, cases.get(n), customers, items, at)
+    orders = [add_order(session, rng, n, cases.get(n), customers, items, at) for n in range(1, 61)]
+    for n, order in enumerate(orders, 1):
+        write_credit_result(order, cases.get(n), orders)
     session.commit()
 
 
@@ -153,7 +147,7 @@ def add_order(session, rng, n, case, customers, items, at):
         short = items[OPEN_SHORT_ITEM[n]]
         short.on_hand = 25
         lines.append(OrderLine(item=short, qty=60))
-    if current in ("PICKING", "STAGING"):  # stock is reserved but has not left yet
+    if current in STOCK_RESERVED:  # stock is reserved but has not left yet
         for line in lines:
             line.item.reserved += line.qty
 
@@ -176,7 +170,7 @@ def add_order(session, rng, n, case, customers, items, at):
         order.steps.append(log)
         if finished:
             following = plan[i + 1][0] if i + 1 < len(plan) else current
-            log.result = result_text(order, step, following, case, is_open)
+            log.result = result_text(order, step, following, case, is_open)  # the credit result is written at the end
             order.history.append(AuditLog(action="Step finished", old=step, new=following, reason=log.result,
                                           by_role=owner, at=finished))
             started = finished
@@ -192,22 +186,39 @@ def add_order(session, rng, n, case, customers, items, at):
         if n in OPEN_SHORT_ITEM and log.finished_at:
             session.add(Note(order_id=order.id, step_log_id=order.steps[-1].id, author_role="Planning",
                              text="Supplier confirmed the date by phone.", created_at=add_hours(log.finished_at, 1)))
+    return order
+
+
+def write_credit_result(order, case, orders):
+    """Saves the credit numbers as they were when the order was checked, using the same rule as the app."""
+    check = next((s for s in order.steps if s.step == "CREDIT_CHECK" and s.finished_at), None)
+    if check is None:
+        return
+
+    def counted(other):
+        """True if the other order had passed credit and was not dispatched at that moment."""
+        passed = [s.finished_at for s in other.steps if s.step in ("CREDIT_CHECK", "CREDIT_HOLD")][-1:]
+        left = other.steps[-1].finished_at
+        return passed and passed[0] and passed[0] <= check.finished_at and other.current_step != CANCELLED and not (left and left <= check.finished_at)
+
+    customer, value = order.customer, order.value
+    others = sum(o.value for o in orders if o is not order and o.customer is customer and counted(o))
+    outstanding, days = customer.outstanding, customer.oldest_overdue_days
+    if order.current_step not in STEPS:  # finished orders are older, so the customer's numbers were different then
+        room = (customer.credit_limit - others - value) // 1000 * 1000
+        outstanding = room + max(value // 2000, 1) * 1000 if case == "CREDIT_LIMIT" else min(outstanding, room)
+        days = 16 + value // 100 % 23 if case == "PAYMENT_OVERDUE" else days if days <= 15 else 0
+    check.result = credit_check(customer.credit_limit, outstanding, others, value, days)[1]
+    next(h for h in order.history if h.old == "CREDIT_CHECK").reason = check.result
 
 
 def result_text(order, step, following, case, is_open):
-    customer, value = order.customer, order.value
     if step == "ORDER_ENTRY":
         return "Order corrected and complete" if case == "ORDER_ERROR" else "Order complete"
-    if step == "CREDIT_CHECK" and case == "PAYMENT_OVERDUE":
-        days = customer.oldest_overdue_days if is_open else 16 + value // 100 % 23  # all values end in 00
-        return f"On hold: oldest unpaid bill is {days} days overdue, 15 allowed"
-    if step == "CREDIT_CHECK" and case == "CREDIT_LIMIT":
-        used = customer.outstanding if is_open else customer.credit_limit - value // 2 // 1000 * 1000
-        return f"On hold: limit {rupees(customer.credit_limit)}, used {rupees(used)}, order {rupees(value)}"
     if step == "CREDIT_CHECK":
-        return "Passed"
+        return None
     if step == "CREDIT_HOLD":
-        return "Rejected" if following == CANCELLED else "Released by the credit approver"
+        return "Rejected: the customer gave no payment date" if following == CANCELLED else "Released: approved for this order only"
     if step == "STOCK_CHECK" and case == "STOCK_SHORT":
         line = order.lines[-1]
         return f"Backorder: {line.item.name}, needs {line.qty}, available {line.item.on_hand if is_open else line.qty // 3}"

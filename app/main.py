@@ -1,19 +1,23 @@
-"""Starts the app and serves the two pages: the order board and one order. Both are read only."""
+"""Starts the app and serves the two pages: the order board and one order. Moves are done in moves.py."""
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.models import Base, Customer, Order, OrderLine, Session, StepLimit, StepLog, engine
+from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
+from app.rules import open_order_value, rupees, shortages
 from app.timing import hours_between, now
-from app.workflow import CANCELLED, COLUMNS, DISPATCHED, NAMES, STEPS, steps_ahead
-from data.seed import rupees, seed
+from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
+from data.seed import seed
 
 HERE = Path(__file__).parent
 OWNERS = list(dict.fromkeys(owner for _, owner, _ in STEPS.values()))
@@ -31,12 +35,24 @@ async def start(_app):
 
 app = FastAPI(title="OrderFlow", lifespan=start)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-pages = Jinja2Templates(directory=HERE / "templates")
+
+
+def chosen_role(request: Request) -> str:
+    """The role picked at the top of the page. This is a demo: a real version needs logins."""
+    role = request.cookies.get("role", "")
+    return role if role in ROLES else ""
+
+
+pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"role": chosen_role(request), "roles": ROLES}])
 
 
 def get_db():
     with Session() as db:
         yield db
+
+
+async def sent_form(request: Request) -> dict:
+    return dict(parse_qsl((await request.body()).decode(errors="replace")))
 
 
 def hours_text(hours: float) -> str:
@@ -48,7 +64,7 @@ def hours_text(hours: float) -> str:
 
 
 def day_text(at) -> str:
-    return f"{at.day} {at:%b}"
+    return f"{at.day} {at:%b}" if at else "no date yet"
 
 
 pages.env.filters.update(
@@ -126,8 +142,33 @@ def board(request: Request, owner: str = "", late: bool = False, db=Depends(get_
     })
 
 
+@app.post("/role")
+def choose_role(form=Depends(sent_form)):
+    """Remembers the role in a cookie and returns to the same page. Other websites cannot send this cookie with a form."""
+    back = form.get("back", "/")
+    inside = back.startswith("/") and not back.startswith(("//", "/\\"))
+    answer = RedirectResponse(back if inside else "/", status_code=303)
+    answer.set_cookie("role", form.get("role", "") if form.get("role") in ROLES else "", httponly=True, samesite="lax")
+    return answer
+
+
+@app.post("/orders/{order_no}")
+def do_action(request: Request, order_no: str, form=Depends(sent_form), db=Depends(get_db)):
+    visit = form.get("visit", "")
+    try:
+        act(db, order_no, int(visit) if visit.isascii() and visit.isdigit() and len(visit) < 10 else 0, form.get("action", ""), chosen_role(request), form, now())
+    except Refused as refused:
+        db.rollback()
+        return order_page(request, order_no, db=db, refused=refused)
+    return RedirectResponse(f"/orders/{order_no}?saved=1", status_code=303)
+
+
 @app.get("/orders/{order_no}")
-def order_page(request: Request, order_no: str, db=Depends(get_db)):
+def show_order(request: Request, order_no: str, saved: bool = False, db=Depends(get_db)):
+    return order_page(request, order_no, db, saved=saved)
+
+
+def order_page(request, order_no, db, refused=None, saved=False):
     order = db.scalar(select(Order).where(Order.order_no == order_no).options(
         joinedload(Order.customer), selectinload(Order.steps), selectinload(Order.notes),
         selectinload(Order.history), selectinload(Order.lines).joinedload(OrderLine.item)))
@@ -142,4 +183,8 @@ def order_page(request: Request, order_no: str, db=Depends(get_db)):
         "total_hours": sum(c.taken for c in clocks),
         "sent_late": order.current_step == DISPATCHED and dispatched_late(order),
         "step_of": {log.id: log.step for log in order.steps},
-    })
+        "may_act": may_act(chosen_role(request), clocks[-1].log), "may_cancel": may_cancel(chosen_role(request)), "manager": MANAGER,
+        "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved else None,
+        "short": shortages(order) if order.current_step == "BACKORDER_WAIT" else [],
+        "open_value": open_order_value(db, order) if order.customer else 0,
+    }, status_code=refused.status if refused else 200)

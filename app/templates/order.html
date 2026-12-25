@@ -7,10 +7,13 @@
   <div>
     <a class="back" href="/">Back to the board</a>
     <h1>{{ order.order_no }}</h1>
-    <p>{{ order.customer.name }}, {{ order.value | rupees }}, promised for {{ order.promised_date | day }}</p>
+    <p>{{ order.customer.name or "No customer yet" }}, {{ order.value | rupees }}, promised for {{ order.promised_date | day }}</p>
   </div>
   <p class="small">As of {{ at | moment }}</p>
 </header>
+
+{% if refused %}<p class="msg bad" role="alert">{{ refused }}</p>{% endif %}
+{% if saved %}<p class="msg" role="status">Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason }}.</p>{% endif %}
 
 <section class="panel figs" aria-label="Where the order is now">
   <div><span>{{ "Current step" if is_open else "Status" }}</span><b class="t">{{ order.current_step | step }}</b></div>
@@ -25,6 +28,40 @@
   {% if order.current_step == "BACKORDER_WAIT" %}<div><span>Stock expected</span><b class="t">{{ order.expected_stock_date | day }}</b></div>{% endif %}
   <div><span>{{ "Total time so far" if is_open else "Total time" }}</span><b class="t">{{ total_hours | hours }}</b></div>
 </section>
+
+{% macro start(action="") %}<form method="post" action="/orders/{{ order.order_no }}"><input type="hidden" name="visit" value="{{ now_clock.log.id }}">{% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}{% endmacro %}
+{% macro reason(id) %}<label for="{{ id }}">Reason</label><input id="{{ id }}" name="reason" required maxlength="{{ max_reason }}" autocomplete="off">{% endmacro %}
+{% if is_open %}
+<section class="panel next" id="next">
+  <div class="panel-head"><h2>Next action: {{ order.current_step | step }}</h2></div>
+  <div class="panel-body">
+    {% if not may_act %}
+    <p>{{ now_clock.log.owner_role }} does this step. {% if role %}You are {{ role }}. {% endif %}To do it, choose {{ now_clock.log.owner_role }} or {{ manager }} as your role at the top.</p>
+    {% elif order.current_step == "ORDER_ENTRY" %}
+    {{ start("confirm") }}<p>The order needs a customer, at least one item and a promised date.</p><button class="btn main">Confirm the order</button></form>
+    {% elif order.current_step == "CREDIT_CHECK" %}
+    {{ start("check_credit") }}<p>The rule decides. It adds outstanding, other open orders and this order, and looks at the oldest unpaid bill.</p><button class="btn main">Run the credit check</button></form>
+    {% elif order.current_step == "CREDIT_HOLD" %}
+    {{ start() }}<p>{{ clocks[-2].log.result }}.</p><div class="line">{{ reason("why") }}<button class="btn main" name="action" value="release">Release the order</button><button class="btn" name="action" value="reject">Reject and cancel</button></div></form>
+    {% elif order.current_step == "STOCK_CHECK" %}
+    {{ start("check_stock") }}<p>The rule reserves every item, or sends the whole order to backorder if one is short.</p><button class="btn main">Run the stock check</button></form>
+    {% elif order.current_step == "BACKORDER_DATE" %}
+    {{ start("set_date") }}<p>Ask the supplier when the stock will come.</p><div class="line"><label for="date">Expected date</label><input id="date" type="date" name="date" min="{{ at.date() }}" required><button class="btn main">Save the date</button></div></form>
+    {% elif order.current_step == "BACKORDER_WAIT" %}
+    {{ start("arrived") }}
+      {% for item, need, free in short %}<div class="line"><label for="r{{ item.id }}">{{ item.name }}: needs {{ need }}, available {{ free }}. Received</label><input id="r{{ item.id }}" type="number" name="received_{{ item.id }}" min="0" max="99999" value="{{ need - free }}" required></div>{% else %}<p>Enough stock is free now. The stock rule can run again.</p>{% endfor %}
+      <button class="btn main">Stock arrived, check again</button></form>
+    {% elif order.current_step == "PICKING" %}
+    {{ start("picked") }}<p>Pick every line of the order.</p><button class="btn main">All lines picked</button></form>
+    {% elif order.current_step == "STAGING" %}
+    {{ start("dispatch") }}<p>Dispatch takes the items out of stock and adds the order value to the customer's outstanding amount.</p><button class="btn main">Loaded and dispatched</button></form>
+    {% endif %}
+    {% if may_cancel %}
+    <details><summary>Cancel this order</summary>{{ start("cancel") }}<div class="line">{{ reason("cancel-why") }}<button class="btn stop">Cancel the order</button></div></form></details>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 
 <div class="cols">
   <div>
@@ -78,14 +115,17 @@
       </table></div>
     </section>
 
-    <section class="panel">
+    {% if order.customer %}<section class="panel">
       <div class="panel-head"><div><h2>Customer credit</h2><p class="small muted">Today, not on the order date</p></div></div>
       <dl class="panel-body facts">
         <dt>Credit limit</dt><dd>{{ order.customer.credit_limit | rupees }}</dd>
         <dt>Outstanding</dt><dd>{{ order.customer.outstanding | rupees }}</dd>
+        <dt>Other open orders past credit</dt><dd>{{ open_value | rupees }}</dd>
+        {% if is_open %}<dt>This order</dt><dd>{{ order.value | rupees }}</dd>
+        <dt>Total</dt><dd>{{ (order.customer.outstanding + open_value + order.value) | rupees }}</dd>{% endif %}
         <dt>Oldest overdue bill</dt><dd>{% if order.customer.oldest_overdue_days %}{{ order.customer.oldest_overdue_days }} days{% else %}None{% endif %}</dd>
       </dl>
-    </section>
+    </section>{% endif %}
   </div>
 </div>
 {% endblock %}

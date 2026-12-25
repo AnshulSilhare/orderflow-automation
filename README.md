@@ -35,7 +35,6 @@ flowchart TB
     A[Order entered]
   end
   subgraph Accounts
-    direction LR
     B{Credit OK?} -- No --> B1[Approver decides]
   end
   subgraph Warehouse
@@ -47,7 +46,10 @@ flowchart TB
   subgraph Transport
     D[Stage, load and dispatch]
   end
-  A --> Accounts --> C
+  A --> B
+  B -- Yes --> C
+  B1 -- Approved --> C
+  B1 -- Rejected --> X[Cancelled]
   C -- No --> C1
   C1 -- Stock arrives --> P
   P --> D

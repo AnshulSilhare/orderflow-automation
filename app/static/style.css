@@ -188,4 +188,6 @@ th:last-child, td:last-child { padding-right: 24px; }
   .log td:nth-child(3) { font-weight: 500; }
   .log td:empty { display: none; }
 }
+/* theme.js adds this while the theme changes, so text and background change together */
+.switching * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

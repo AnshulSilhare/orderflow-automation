@@ -11,5 +11,12 @@ document.addEventListener('DOMContentLoaded', () => {
     button.setAttribute('aria-label', `${other} theme`);
   };
   label();
-  button.onclick = () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; save(root.dataset.theme); label(); };
+  button.onclick = () => {
+    root.classList.add('switching');
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.offsetHeight; // applies the new colours before the fades come back
+    root.classList.remove('switching');
+    save(root.dataset.theme);
+    label();
+  };
 });

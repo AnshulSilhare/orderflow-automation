@@ -16,8 +16,8 @@
 <a class="skip" href="#main">Skip to the content</a>
 <nav class="nav" aria-label="Pages">
   <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24"><span>OrderFlow</span></a>
-  <a class="page" href="/"{% block here %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4.500" height="16" rx="1.500"/><rect x="10" y="4" width="4.500" height="10" rx="1.500"/><rect x="16" y="4" width="4.500" height="13" rx="1.500"/></svg><span>Order board</span></a>
-  <button class="page" id="theme" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></svg><span></span></button>
+  <a class="page" href="/"{% block here %} aria-current="true"{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4.500" height="16" rx="1.500"/><rect x="10" y="4" width="4.500" height="10" rx="1.500"/><rect x="16" y="4" width="4.500" height="13" rx="1.500"/></svg><span>Order board</span></a>
+  <button class="page" id="theme" type="button"><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></svg><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></svg><span></span></button>
 </nav>
 <main class="wrap" id="main">
 <p class="demo">Demo with dummy data. All customers, orders and amounts are made up.</p>

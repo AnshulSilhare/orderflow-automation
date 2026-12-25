@@ -47,6 +47,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .nav :focus-visible { outline-color: #92B4F8; }
 #theme { margin-top: auto; }
 .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* The button shows the theme it switches to */
+[data-theme="light"] .sun, [data-theme="dark"] .moon { display: none; }
 
 /* Page heading */
 .demo { padding-top: 16px; color: var(--muted); font-size: 14px; line-height: 20px; }
@@ -145,6 +147,8 @@ th:last-child, td:last-child { padding-right: 24px; }
   .nav { position: static; flex-direction: row; align-items: center; gap: 8px; width: auto; padding: 8px 16px; }
   .brand { margin: 0 8px 0 0; }
   #theme { margin: 0 0 0 auto; }
+  .brand, .page, .chips a, .back { min-height: 44px; }
+  .back { display: inline-flex; align-items: center; }
   .board { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .col + .col { border-left: 0; }
 }
@@ -157,12 +161,11 @@ th:last-child, td:last-child { padding-right: 24px; }
   .wrap > .panel { margin-bottom: 16px; }
   .cols, .cols > div { gap: 16px; }
   h1 { font-size: 24px; line-height: 32px; }
-  .page { min-height: 44px; }
   #theme span { display: none; }
   .panel-head { padding: 12px 16px; }
   .panel-body, .figs { padding: 16px; }
   .figs { display: grid; grid-template-columns: 1fr 1fr; }
-  .chips a { min-height: 44px; }
+  .figs div:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); }
   .board { grid-template-columns: minmax(0, 1fr); padding: 0 8px; }
   .col { padding: 16px 8px; }
   .col + .col { border-top: 1px solid var(--line); }
@@ -174,5 +177,15 @@ th:last-child, td:last-child { padding-right: 24px; }
   .timeline .ahead p { grid-column: 1; }
   th:first-child, td:first-child { padding-left: 16px; }
   th:last-child, td:last-child { padding-right: 16px; }
+  /* History: each change becomes a short block instead of four narrow columns */
+  .log, .log tbody { display: block; }
+  .log thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .log tr { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .log tr:first-child { border-top: 0; }
+  .log td { padding: 0; border: 0; }
+  .log td:nth-child(-n+2) { color: var(--muted); }
+  .log td:nth-child(n+3) { grid-column: 1 / -1; }
+  .log td:nth-child(3) { font-weight: 500; }
+  .log td:empty { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

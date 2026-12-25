@@ -41,10 +41,10 @@ def get_db():
 
 def hours_text(hours: float) -> str:
     minutes = round(abs(hours) * 60)
-    if minutes < 60:
-        return f"{minutes} min"
+    if minutes == 0:
+        return "under 1 min"
     h, m = divmod(minutes, 60)
-    return f"{h} h {m} min" if m and h < 10 else f"{h} h"
+    return " ".join(part for part in (f"{h} h" if h else "", f"{m} min" if m else "") if part)
 
 
 def day_text(at) -> str:

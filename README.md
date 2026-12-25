@@ -39,22 +39,25 @@ flowchart TB
     B{Credit OK?} -- No --> B1[Approver decides]
   end
   subgraph Warehouse
-    direction LR
-    C{In stock?} -- No --> C1[Backorder with expected date]
-    C -- Yes --> P[Pick the order]
-    C1 -- Stock arrives --> P
+    C{In stock?} -- Yes --> P[Pick the order]
+  end
+  subgraph Planning
+    C1[Backorder with expected date]
   end
   subgraph Transport
     D[Stage, load and dispatch]
   end
-  A --> Accounts --> Warehouse --> Transport
+  A --> Accounts --> C
+  C -- No --> C1
+  C1 -- Stock arrives --> P
+  P --> D
 ```
 
 If any step runs past its time limit:
 
 ```mermaid
 flowchart LR
-  F[Reminder, then escalation to the step owner] --> G[AI reads notes and suggests a reason] --> H[Person confirms or corrects] --> I[Delay report by step and owner]
+  F[Reminder to the step owner, then escalation to the manager] --> G[AI reads notes and suggests a reason] --> H[Person confirms or corrects] --> I[Delay report by step and owner]
 ```
 
 ## Version 1 scope

@@ -16,14 +16,14 @@
   <div><span>{{ "Current step" if is_open else "Status" }}</span><b class="t">{{ order.current_step | step }}</b></div>
   {% if is_open %}
   <div><span>Owner</span><b class="t">{{ now_clock.log.owner_role }}</b></div>
-  <div><span>Time in this step</span><b class="t"><span class="st {{ now_clock.tone }}">{{ now_clock.text }}</span></b></div>
+  <div><span>Time limit</span><b class="t"><span class="st {{ now_clock.tone }}">{{ now_clock.text }}</span></b></div>
   <div><span>Due</span><b class="t">{{ now_clock.log.due_at | moment }}</b></div>
   {% else %}
   <div><span>Finished</span><b class="t">{{ now_clock.log.finished_at | moment }}</b></div>
   {% if order.current_step == "DISPATCHED" %}<div><span>Against the promised date</span><b class="t"><span class="st {{ 'act' if sent_late else 'good' }}">{{ 'Late' if sent_late else 'On time' }}</span></b></div>{% endif %}
   {% endif %}
   {% if order.current_step == "BACKORDER_WAIT" %}<div><span>Stock expected</span><b class="t">{{ order.expected_stock_date | day }}</b></div>{% endif %}
-  <div><span>Total time so far</span><b class="t">{{ total_hours | hours }}</b></div>
+  <div><span>{{ "Total time so far" if is_open else "Total time" }}</span><b class="t">{{ total_hours | hours }}</b></div>
 </section>
 
 <div class="cols">
@@ -48,7 +48,7 @@
 
     <section class="panel">
       <div class="panel-head"><h2>History</h2></div>
-      <div class="scroll"><table>
+      <div class="scroll"><table class="log">
         <thead><tr><th>When</th><th>By</th><th>Change</th><th>Why</th></tr></thead>
         <tbody>{% for row in order.history | reverse %}
           <tr><td class="nowrap">{{ row.at | moment }}</td><td>{{ row.by_role }}</td><td>{% if row.old %}{{ row.old | step }} to {{ row.new | step }}{% else %}{{ row.action }}{% endif %}</td><td>{{ row.reason or "" }}</td></tr>

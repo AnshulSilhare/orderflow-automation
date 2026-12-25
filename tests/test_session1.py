@@ -198,3 +198,22 @@ def test_only_delayed_orders_miss_the_promised_date(db):
     sent = db.scalars(select(Order).where(Order.current_step == DISPATCHED)).all()
     late = {o.order_no for o in sent if main.dispatched_late(o)}
     assert late and late < set(planted())
+
+
+# Problems found in the Session 1 review
+def test_hours_keep_their_minutes():
+    texts = {12.5: "12 h 30 min", 1.5: "1 h 30 min", 11: "11 h", 0.5: "30 min", 0.999: "1 h", -7.25: "7 h 15 min", -0.005: "under 1 min", 0: "under 1 min"}
+    assert {hours: main.hours_text(hours) for hours in texts} == texts
+
+
+def test_overdue_days_are_not_all_the_same(db):
+    results = [s.result for o in db.scalars(select(Order)) if planted().get(o.order_no) == "PAYMENT_OVERDUE" for s in o.steps if s.step == "CREDIT_CHECK"]
+    days = [int(re.search(r"(\d+) days overdue", text)[1]) for text in results]
+    assert len(days) == len(set(days)) == 5 and min(days) > 15
+
+
+def test_labels_and_menu_fit_the_order(client):
+    is_open, finished = client.get("/orders/SO-1050").text, client.get("/orders/SO-1008").text
+    assert "Total time so far" in is_open and "Time in this step" not in is_open
+    assert "Total time<" in finished and "Total time so far" not in finished
+    assert 'href="/" aria-current="true"' in is_open and 'href="/" aria-current="page"' in client.get("/").text

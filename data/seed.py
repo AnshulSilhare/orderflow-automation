@@ -15,18 +15,18 @@ from app.workflow import CANCELLED, DISPATCHED, STEPS
 PLANTED = Path(__file__).with_name("planted.csv")
 
 CUSTOMERS = [  # name, credit limit, outstanding, days the oldest bill is overdue
-    ("Zelvani Retail", 1500000, 320000, 0),
-    ("Morvanta Stores", 1200000, 210000, 4),
-    ("Quibrel Mart", 500000, 460000, 0),         # near its limit
+    ("Zulmekra Retail", 1500000, 320000, 0),
+    ("Morthavika Stores", 1200000, 210000, 4),
+    ("Quibdrano Mart", 500000, 460000, 0),       # near its limit
     ("Pashtiva Traders", 1000000, 180000, 0),
-    ("Orlinde Homeware", 1400000, 400000, 9),
-    ("Kestavi Distributors", 2000000, 650000, 0),
+    ("Orlunthe Homeware", 1400000, 400000, 9),
+    ("Kesthavro Distributors", 2000000, 650000, 0),
     ("Brindolu Supermart", 800000, 785000, 3),   # near its limit
     ("Namrivo Stores", 900000, 120000, 0),
     ("Jalvenda Traders", 1000000, 300000, 23),   # an old bill is unpaid
     ("Ulmetra Wholesale", 2500000, 900000, 6),
-    ("Sorvixa Homes", 1100000, 260000, 0),
-    ("Thandrel Bazaar", 1300000, 350000, 11),
+    ("Sorvikanu Homes", 1100000, 260000, 0),
+    ("Thandrivel Bazaar", 1300000, 350000, 11),
 ]
 NEAR_LIMIT_A, NEAR_LIMIT_B, OLD_BILL = 2, 6, 8
 CLEAR = [i for i in range(12) if i not in (NEAR_LIMIT_A, NEAR_LIMIT_B, OLD_BILL)]
@@ -199,7 +199,7 @@ def result_text(order, step, following, case, is_open):
     if step == "ORDER_ENTRY":
         return "Order corrected and complete" if case == "ORDER_ERROR" else "Order complete"
     if step == "CREDIT_CHECK" and case == "PAYMENT_OVERDUE":
-        days = customer.oldest_overdue_days if is_open else 16 + value % 20
+        days = customer.oldest_overdue_days if is_open else 16 + value // 100 % 23  # all values end in 00
         return f"On hold: oldest unpaid bill is {days} days overdue, 15 allowed"
     if step == "CREDIT_CHECK" and case == "CREDIT_LIMIT":
         used = customer.outstanding if is_open else customer.credit_limit - value // 2 // 1000 * 1000

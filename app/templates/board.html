@@ -16,7 +16,7 @@
 <section class="panel figs" aria-label="Key figures">
   <div><span>Open orders</span><b>{{ open_count }}</b></div>
   <div><span>Past the time limit</span><b{% if late %} class="bad"{% endif %}>{{ late | length }}</b></div>
-  <div><span>Less than a quarter of the time left</span><b>{{ soon }}</b></div>
+  <div><span>Close to the limit</span><b>{{ soon }}</b></div>
   <div><span>Dispatched</span><b>{{ dispatched | length }}</b></div>
   <div><span>Cancelled</span><b>{{ cancelled | length }}</b></div>
 </section>

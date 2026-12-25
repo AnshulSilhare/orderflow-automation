@@ -25,7 +25,7 @@
   <form method="post" action="/role">
     <label for="role">Your role</label>
     <select id="role" name="role"><option value="">Only viewing</option>{% for name in roles %}<option{% if name == role %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-    <input type="hidden" name="back" value="{{ request.url.path if request.method == 'POST' else request.url.path ~ ('?' ~ request.url.query if request.url.query and 'saved' not in request.query_params else '') }}">
+    <input type="hidden" name="back" value="{{ back }}">
     <button class="btn">Set role</button>
   </form>
 </div>

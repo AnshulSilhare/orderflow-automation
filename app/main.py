@@ -15,7 +15,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.models import Base, Customer, Order, OrderLine, Session, StepLimit, StepLog, engine
 from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
 from app.rules import open_order_value, rupees, shortages
-from app.timing import hours_between, now
+from app.timing import first_open_day, hours_between, now
 from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
 from data.seed import seed
 
@@ -43,7 +43,12 @@ def chosen_role(request: Request) -> str:
     return role if role in ROLES else ""
 
 
-pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"role": chosen_role(request), "roles": ROLES}])
+def on_every_page(request: Request) -> dict:
+    url = request.url.remove_query_params("saved")  # after a role change the old message should not come back
+    return {"role": chosen_role(request), "roles": ROLES, "back": url.path + (f"?{url.query}" if url.query else "")}
+
+
+pages = Jinja2Templates(directory=HERE / "templates", context_processors=[on_every_page])
 
 
 def get_db():
@@ -52,7 +57,9 @@ def get_db():
 
 
 async def sent_form(request: Request) -> dict:
-    return dict(parse_qsl((await request.body()).decode(errors="replace")))
+    """The fields of a form. A form with the same field twice is unclear, so nothing of it is used."""
+    fields = parse_qsl((await request.body()).decode(errors="replace"))
+    return dict(fields) if len(dict(fields)) == len(fields) else {}
 
 
 def hours_text(hours: float) -> str:
@@ -73,6 +80,7 @@ pages.env.filters.update(
     day=day_text,
     moment=lambda at: f"{day_text(at)}, {at:%H:%M}",
     step=lambda code: NAMES.get(code, code),
+    sentence=lambda text: text if text.endswith((".", "!", "?", "।")) else f"{text}.",
 )
 
 
@@ -184,7 +192,8 @@ def order_page(request, order_no, db, refused=None, saved=False):
         "sent_late": order.current_step == DISPATCHED and dispatched_late(order),
         "step_of": {log.id: log.step for log in order.steps},
         "may_act": may_act(chosen_role(request), clocks[-1].log), "may_cancel": may_cancel(chosen_role(request)), "manager": MANAGER,
-        "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved else None,
+        "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved and order.history[-1].old else None,
+        "first_day": first_open_day(at),
         "short": shortages(order) if order.current_step == "BACKORDER_WAIT" else [],
         "open_value": open_order_value(db, order) if order.customer else 0,
     }, status_code=refused.status if refused else 200)

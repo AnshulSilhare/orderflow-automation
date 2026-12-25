@@ -2,13 +2,14 @@
 
 One call is one database transaction: either everything is saved, or nothing.
 """
+import unicodedata
 from datetime import date, datetime
 
 from sqlalchemy import select, update
 
 from app.models import AuditLog, Customer, Item, Order, StepLimit, StepLog
 from app.rules import credit_check, missing, needs, open_order_value, rupees, shortage_text, shortages
-from app.timing import add_hours, end_of_day
+from app.timing import add_hours, end_of_day, first_open_day, is_working_day
 from app.workflow import ACTIONS, CANCELLED, CANCEL_ROLES, DISPATCHED, MANAGER, NAMES, STEPS, STOCK_RESERVED
 
 MAX_REASON = 200
@@ -71,9 +72,15 @@ def lock_items(db, order) -> dict[int, Item]:
     return {item.id: item for item in rows}
 
 
+def clean(text: str) -> str:
+    """Removes control and invisible characters. The two joiners stay, because Hindi text and emojis need them."""
+    text = "".join(" " if unicodedata.category(c) == "Cc" else c for c in text)
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf" or c in "\u200c\u200d").split())
+
+
 def typed_reason(form) -> str:
-    reason = " ".join(str(form.get("reason", "")).split())
-    if not reason:
+    reason = clean(str(form.get("reason", "")))
+    if not any(c.isalnum() for c in reason):
         raise Refused("Type a reason first. Nothing was changed.")
     if len(reason) > MAX_REASON:
         raise Refused(f"The reason can have {MAX_REASON} characters at most. Nothing was changed.")
@@ -117,8 +124,10 @@ def set_date(db, order, form, at):
         day = date.fromisoformat(str(form.get("date", "")))
     except ValueError:
         raise Refused("Enter the date the stock is expected. Nothing was changed.") from None
-    if day < at.date():
-        raise Refused("The expected date cannot be in the past. Nothing was changed.")
+    if not is_working_day(day):
+        raise Refused("The expected date is a Sunday. Choose a working day, Monday to Saturday. Nothing was changed.")
+    if day < (first := first_open_day(at)):
+        raise Refused(f"That day is already over. Choose {first.day} {first:%b} or later. Nothing was changed.")
     order.expected_stock_date = day
     return "BACKORDER_WAIT", f"Stock expected on {day.day} {day:%b %Y}"
 
@@ -135,9 +144,11 @@ def stock_arrived(db, order, form, at):
             came.append(f"{int(text)} x {item.name}")
     db.flush()
     following, result = check_stock(db, order, form, at)
+    if following == "BACKORDER_DATE" and not came:  # otherwise the time limit would start again for no reason
+        raise Refused("Nothing was received and the stock is still short. Nothing was changed.")
     if following == "BACKORDER_DATE":
         order.expected_stock_date = None
-    return following, f"Received {', '.join(came) or 'nothing'}. {result}"
+    return following, f"Received {', '.join(came)}. {result}" if came else result
 
 
 def finish_picking(db, order, form, at):
@@ -160,7 +171,7 @@ def cancel(db, order, visit, form):
         items = lock_items(db, order)
         for item_id, need in needs(order).items():
             items[item_id].reserved -= need
-        reason += ". Reserved stock released"
+        reason = f"{reason.rstrip('.')}. Reserved stock released"
     return CANCELLED, reason
 
 

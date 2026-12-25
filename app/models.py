@@ -5,7 +5,7 @@ Money is in whole rupees. Times are India time (IST), saved without a zone.
 import os
 from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, String, create_engine
+from sqlalchemy import ForeignKey, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 
@@ -70,7 +70,7 @@ class StepLog(Base):
     started_at: Mapped[datetime]
     due_at: Mapped[datetime]
     finished_at: Mapped[datetime | None]
-    result: Mapped[str | None] = mapped_column(String(600))
+    result: Mapped[str | None] = mapped_column(Text)
     reminded_at: Mapped[datetime | None]
     escalated_at: Mapped[datetime | None]
 
@@ -128,7 +128,7 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(30))
     old: Mapped[str | None] = mapped_column(String(30))
     new: Mapped[str | None] = mapped_column(String(30))
-    reason: Mapped[str | None] = mapped_column(String(600))
+    reason: Mapped[str | None] = mapped_column(Text)
     by_role: Mapped[str] = mapped_column(String(20))
     at: Mapped[datetime]
 

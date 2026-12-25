@@ -44,3 +44,15 @@ def hours_between(start: datetime, end: datetime) -> float:
 
 def end_of_day(day: date) -> datetime:
     return datetime.combine(day, OPEN) + timedelta(seconds=DAY)
+
+
+def is_working_day(day: date) -> bool:
+    return day.weekday() < 6
+
+
+def first_open_day(at: datetime) -> date:
+    """Today, or the next working day if today is a Sunday or already past 18:30."""
+    day = at.date()
+    while not is_working_day(day) or end_of_day(day) <= at:
+        day += timedelta(days=1)
+    return day

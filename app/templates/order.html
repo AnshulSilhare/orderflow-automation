@@ -13,7 +13,7 @@
 </header>
 
 {% if refused %}<p class="msg bad" role="alert">{{ refused }}</p>{% endif %}
-{% if saved %}<p class="msg" role="status">Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason }}.</p>{% endif %}
+{% if saved %}<p class="msg" role="status">Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason | sentence }}</p>{% endif %}
 
 <section class="panel figs" aria-label="Where the order is now">
   <div><span>{{ "Current step" if is_open else "Status" }}</span><b class="t">{{ order.current_step | step }}</b></div>
@@ -42,11 +42,11 @@
     {% elif order.current_step == "CREDIT_CHECK" %}
     {{ start("check_credit") }}<p>The rule decides. It adds outstanding, other open orders and this order, and looks at the oldest unpaid bill.</p><button class="btn main">Run the credit check</button></form>
     {% elif order.current_step == "CREDIT_HOLD" %}
-    {{ start() }}<p>{{ clocks[-2].log.result }}.</p><div class="line">{{ reason("why") }}<button class="btn main" name="action" value="release">Release the order</button><button class="btn" name="action" value="reject">Reject and cancel</button></div></form>
+    {{ start() }}<p>{{ clocks[-2].log.result | sentence }}</p><div class="line">{{ reason("why") }}<button class="btn main" name="action" value="release">Release the order</button><button class="btn" name="action" value="reject">Reject and cancel</button></div></form>
     {% elif order.current_step == "STOCK_CHECK" %}
     {{ start("check_stock") }}<p>The rule reserves every item, or sends the whole order to backorder if one is short.</p><button class="btn main">Run the stock check</button></form>
     {% elif order.current_step == "BACKORDER_DATE" %}
-    {{ start("set_date") }}<p>Ask the supplier when the stock will come.</p><div class="line"><label for="date">Expected date</label><input id="date" type="date" name="date" min="{{ at.date() }}" required><button class="btn main">Save the date</button></div></form>
+    {{ start("set_date") }}<p>Ask the supplier when the stock will come.</p><div class="line"><label for="date">Expected date</label><input id="date" type="date" name="date" min="{{ first_day }}" required><button class="btn main">Save the date</button></div></form>
     {% elif order.current_step == "BACKORDER_WAIT" %}
     {{ start("arrived") }}
       {% for item, need, free in short %}<div class="line"><label for="r{{ item.id }}">{{ item.name }}: needs {{ need }}, available {{ free }}. Received</label><input id="r{{ item.id }}" type="number" name="received_{{ item.id }}" min="0" max="99999" value="{{ need - free }}" required></div>{% else %}<p>Enough stock is free now. The stock rule can run again.</p>{% endfor %}
@@ -74,7 +74,7 @@
           <div><b>{{ c.log.step | step }}</b><span class="muted">{{ c.log.owner_role }}</span></div>
           <div class="bar"><i class="used {{ c.tone if current or c.late else 'past' }}" aria-hidden="true"><i style="--v:{{ [c.share, 1] | min | round(3) }}"></i></i>
             <span>{{ c.taken | hours }} of {{ c.limit | hours }}{% if c.late %}<span class="st act">{{ c.left | hours }} late</span>{% elif current %}<span class="st {{ c.tone }}">{{ c.text }}</span>{% endif %}</span></div>
-          <p class="muted">{% if current %}Started {{ c.log.started_at | moment }}{% else %}{{ c.log.result }}. Finished {{ c.log.finished_at | moment }}{% endif %}</p>
+          <p class="muted">{% if current %}Started {{ c.log.started_at | moment }}{% else %}{{ c.log.result | sentence }} Finished {{ c.log.finished_at | moment }}{% endif %}</p>
         </li>
         {% endfor %}
         {% for step in ahead %}

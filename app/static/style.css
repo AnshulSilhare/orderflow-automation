@@ -139,7 +139,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .timeline li[aria-current] { background: var(--accent-soft); }
 .timeline li:last-child { border-radius: 0 0 15px 15px; }
 .timeline b { display: block; font-size: 15px; font-weight: 500; }
-.timeline p { grid-column: 1 / -1; }
+.timeline p { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .timeline .ahead p { grid-column: 2; align-self: center; }
 .timeline .ahead b { color: var(--muted); }
 .bar { align-self: center; }
@@ -161,6 +161,7 @@ tfoot th { font-weight: 600; }
 th:first-child, td:first-child { padding-left: 24px; }
 th:last-child, td:last-child { padding-right: 24px; }
 .n { text-align: right; }
+.log td:last-child { overflow-wrap: anywhere; }
 
 @media (max-width: 1279px) {
   :root { --side: 0px; }

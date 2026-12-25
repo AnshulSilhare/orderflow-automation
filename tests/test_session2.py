@@ -10,7 +10,7 @@ from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import Text, create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -27,7 +27,8 @@ OWNER = {step: owner for step, (_, owner, _) in STEPS.items()}
 # One open order of the dummy data in each step
 SAMPLE = {"ORDER_ENTRY": "SO-1060", "CREDIT_CHECK": "SO-1059", "CREDIT_HOLD": "SO-1050", "STOCK_CHECK": "SO-1057", "BACKORDER_DATE": "SO-1053",
           "BACKORDER_WAIT": "SO-1046", "PICKING": "SO-1054", "STAGING": "SO-1051"}
-FORM = {"release": {"reason": "ok"}, "reject": {"reason": "no"}, "set_date": {"date": "2026-12-30"}, "cancel": {"reason": "not needed"}}
+FORM = {"release": {"reason": "ok"}, "reject": {"reason": "no"}, "set_date": {"date": "2026-12-30"}, "arrived": {"received_3": "35"},
+        "cancel": {"reason": "not needed"}}
 EVERY_ACTION = [(step, action) for step, actions in ACTIONS.items() for action in actions]
 
 
@@ -308,7 +309,7 @@ def test_stock_arrives(db):
 def test_received_stock_of_another_item_is_ignored(db):
     before = stock(db)
     other = next(i for i in before if i not in quantities(get(db, "SO-1046")))
-    do(db, "SO-1046", "arrived", **{f"received_{other}": "50"})
+    refused(db, "SO-1046", "arrived", **{f"received_{other}": "50"})
     assert stock(db) == before
 
 
@@ -516,3 +517,83 @@ def test_open_orders_get_the_same_credit_answer_today(db):
         c = o.customer
         passed = credit_check(c.credit_limit, c.outstanding, main.open_order_value(db, o), o.value, c.oldest_overdue_days)[0]
         assert passed == (o.current_step != "CREDIT_HOLD"), o.order_no
+
+
+# Problems found in the Session 2 review
+def test_saved_message_needs_a_real_move(client, db):  # 31
+    assert "Saved:" not in client.get("/orders/SO-1060?saved=1").text
+    do(db, "SO-1060", "confirm")
+    assert "Saved: Order entry to Credit check. Order complete.<" in client.get("/orders/SO-1060?saved=1").text
+
+
+@pytest.mark.parametrize("at, day, first", [
+    (datetime(2026, 12, 25, 23, 26), "2026-12-25", "2026-12-26"),   # today, but after closing
+    (datetime(2026, 12, 25, 18, 30), "2026-12-25", "2026-12-26"),
+    (datetime(2026, 12, 25, 11, 0), "2026-12-27", "2026-12-25"),    # a Sunday
+    (datetime(2026, 12, 27, 11, 0), "2026-12-27", "2026-12-28"),    # today is a Sunday
+    (datetime(2026, 12, 26, 19, 0), "2026-12-27", "2026-12-28")])   # Saturday evening
+def test_expected_date_must_be_a_working_day_that_is_not_over(monkeypatch, at, day, first):  # 32
+    with new_db(at)() as db:
+        visit = get(db, "SO-1053").steps[-1].id
+        with pytest.raises(Refused):
+            act(db, "SO-1053", visit, "set_date", "Planning", {"date": day}, at)
+        db.rollback()
+        monkeypatch.setattr(main, "now", lambda: at)
+        main.app.dependency_overrides[main.get_db] = lambda: db
+        page = TestClient(main.app, cookies={"role": "Planning"}).get("/orders/SO-1053").text
+        main.app.dependency_overrides.clear()
+        assert f'min="{first}"' in page
+        assert do(db, "SO-1053", "set_date", "Planning", at=at, date=first) == "BACKORDER_WAIT"
+        assert get(db, "SO-1053").steps[-1].due_at > at
+
+
+def test_invisible_reasons_are_refused(db):  # 33
+    for text in ("\u200b\u200b\u200b", "\x00", "\u2060 \ufeff", "...", "\u202e"):
+        refused(db, "SO-1050", "release", reason=text)
+
+
+@pytest.mark.parametrize("typed, saved", [("bad\x00byte", "bad byte"), ("line one\nline\ttwo", "line one line two"), ("pay\u202eed", "payed"),
+                                          ("क्\u200dष paid", "क्\u200dष paid"), ("ok \U0001F44D", "ok \U0001F44D")])
+def test_control_characters_are_not_saved(db, typed, saved):  # 33
+    do(db, "SO-1050", "release", reason=typed)
+    assert get(db, "SO-1050").steps[-2].result == f"Released: {saved}"
+
+
+def test_a_long_result_has_no_length_limit(db):  # 34
+    order = get(db, "SO-1057")
+    for item in db.scalars(select(Item)):
+        order.lines.append(OrderLine(item=item, qty=99999))
+    db.commit()
+    do(db, "SO-1057", "check_stock")
+    assert len(get(db, "SO-1057").steps[-2].result) > 800
+    assert isinstance(StepLog.__table__.c.result.type, Text) and isinstance(AuditLog.__table__.c.reason.type, Text)
+
+
+def test_nothing_received_does_not_restart_the_clock(db):  # 35
+    assert "still short" in refused(db, "SO-1046", "arrived", "Planning", received_3="0")
+    line = get(db, "SO-1046").lines[-1]
+    line.item.on_hand = line.item.reserved + line.qty  # stock became free in another way
+    db.commit()
+    assert do(db, "SO-1046", "arrived", "Planning", received_3="0") == "PICKING"
+
+
+def test_a_form_with_the_same_field_twice_is_refused(client, db):  # 36 a
+    client.cookies.set("role", "Manager")
+    before, visit = everything(db), get(db, "SO-1056").steps[-1].id
+    answer = client.post("/orders/SO-1056", content=f"visit={visit}&reason=x&action=release&action=reject")
+    assert answer.status_code == 400 and everything(db) == before
+
+
+def test_no_double_full_stop(client, db):  # 36 b
+    do(db, "SO-1050", "release", reason="Paid in full.")
+    do(db, "SO-1054", "cancel", reason="Not needed.")
+    for number in ("SO-1050", "SO-1054"):
+        page = client.get(f"/orders/{number}?saved=1").text
+        assert ".." not in re.sub(r"<[^>]*>", "", page)
+    assert "Paid in full." in client.get("/orders/SO-1050?saved=1").text
+
+
+def test_role_change_keeps_the_filter(client):  # 36 c
+    assert 'name="back" value="/?owner=Warehouse"' in client.get("/?owner=Warehouse&saved=1").text
+    assert 'name="back" value="/?owner=Credit+approver&amp;late=1"' in client.get("/?owner=Credit%20approver&late=1").text
+    assert 'name="back" value="/orders/SO-1050"' in client.get("/orders/SO-1050?saved=1").text

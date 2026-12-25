@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} | OrderFlow</title>
+<meta name="description" content="Which step every order is in, who owns that step and how much time is left. Dummy data.">
+<link rel="icon" href="/static/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<nav class="nav" aria-label="Pages">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24"><span>OrderFlow</span></a>
+  <a class="page" href="/"{% block here %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4.500" height="16" rx="1.500"/><rect x="10" y="4" width="4.500" height="10" rx="1.500"/><rect x="16" y="4" width="4.500" height="13" rx="1.500"/></svg><span>Order board</span></a>
+  <button class="page" id="theme" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></svg><span></span></button>
+</nav>
+<main class="wrap" id="main">
+<p class="demo">Demo with dummy data. All customers, orders and amounts are made up.</p>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

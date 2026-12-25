@@ -20,10 +20,10 @@ flowchart LR
   end
   subgraph Warehouse
     C[Stock checked by hand]
-    D[Pick, pack and load]
+    D[Pick and pack]
   end
   subgraph Transport
-    E[Dispatch]
+    E[Load and dispatch]
   end
   A --> B --> C --> D --> E
 ```
@@ -41,9 +41,11 @@ flowchart TB
   subgraph Warehouse
     direction LR
     C{In stock?} -- No --> C1[Backorder with expected date]
+    C -- Yes --> P[Pick the order]
+    C1 -- Stock arrives --> P
   end
   subgraph Transport
-    D[Pick, stage and dispatch]
+    D[Stage, load and dispatch]
   end
   A --> Accounts --> Warehouse --> Transport
 ```
@@ -56,7 +58,7 @@ flowchart LR
 ```
 
 ## Version 1 scope
-- [ ] Order board showing the current step, owner and time left
+- [x] Order board showing the current step, owner and time left
 - [ ] Rules for credit check, stock check and backorder
 - [ ] Time limit for each step, with a reminder and then escalation
 - [ ] AI agent that reads order notes and suggests a delay reason
@@ -71,6 +73,18 @@ flowchart LR
 
 ## Planned stack
 Python, FastAPI, PostgreSQL, Gemini API, Render
+
+## Run it on your computer
+Needs Python 3.11 or newer.
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app
+```
+
+Open http://127.0.0.1:8000. The first start fills a local database with 60 dummy orders. The clock keeps running, so more orders become late with time. To set the data back to today, run `python -m data.seed`. To run the checks, run `python -m pytest`.
 
 ## How it will be tested
 Dummy orders with known delays and known reasons. Results to be reported here: late orders caught, correct AI suggestions, and end-to-end test cases passed.

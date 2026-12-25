@@ -85,9 +85,10 @@ flowchart LR
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
+- **Demo data:** the 60 orders go back to the start on the first visit of each new day (India time). The Manager can also do it with *Reset demo data*. If two people ask at the same moment, it happens once.
 
-## Planned stack
-Python, FastAPI, PostgreSQL, Gemini API, Render
+## Stack
+Python, FastAPI, PostgreSQL on Neon (SQLite on your own computer), hosted on Render. Planned: Gemini API.
 
 ## Run it on your computer
 Needs Python 3.11 or newer.
@@ -99,7 +100,19 @@ pip install -r requirements.txt
 uvicorn app.main:app
 ```
 
-Open http://127.0.0.1:8000. The first start fills a local database with 60 dummy orders. The clock keeps running, so more orders become late with time. To set the data back to today, run `python -m data.seed`. To run the checks, run `python -m pytest`.
+Open http://127.0.0.1:8000. The first start fills a local database with 60 dummy orders. The clock keeps running, so more orders become late with time. To set the data back to today, choose the Manager role and use *Reset demo data*, or run `python -m data.seed`.
+
+To run the checks, run `python -m pytest`. They use SQLite. To use Postgres, set `TEST_DATABASE_URL` to an empty test server first, never to the real database. GitHub Actions runs all checks on both SQLite and Postgres 16 after every push.
+
+## Put it online
+1. **Neon:** create a Postgres database and copy its connection string.
+2. **Render:** create a web service from this repository.
+   - Build command: `pip install -r requirements.txt`
+   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Health check path: `/health`
+   - Environment: `DATABASE_URL`, with the connection string from Neon. Type it in Render only, never in a file.
+
+The first start makes the tables and the dummy data. `.python-version` tells Render to use Python 3.13. Both free plans go to sleep, so the first page after a quiet time is slow. `/health` does not use the database, so Neon can sleep.
 
 ## How it will be tested
 Dummy orders with known delays and known reasons. Results to be reported here: late orders caught, correct AI suggestions, and end-to-end test cases passed.

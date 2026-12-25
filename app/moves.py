@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 from sqlalchemy import select, update
 
-from app.models import AuditLog, Customer, Item, Order, StepLimit, StepLog
+from app.models import AuditLog, Customer, DemoState, Item, Order, StepLimit, StepLog
 from app.rules import credit_check, missing, needs, open_order_value, rupees, shortage_text, shortages
 from app.timing import add_hours, end_of_day, first_open_day, is_working_day
 from app.workflow import ACTIONS, CANCELLED, CANCEL_ROLES, DISPATCHED, MANAGER, NAMES, STEPS, STOCK_RESERVED
@@ -32,10 +32,11 @@ def may_cancel(role: str) -> bool:
 
 def act(db, order_no: str, visit_id: int, action: str, role: str, form, at: datetime) -> None:
     """Does one action on one visit to a step. `visit_id` is the step_log row the button was made for."""
+    db.execute(select(DemoState.id).with_for_update(read=True))  # moves can share this lock, a reset of the demo data waits for them
     order = db.scalar(select(Order).where(Order.order_no == order_no))
     visit = db.get(StepLog, visit_id)
     if order is None or visit is None or visit.order_id != order.id:
-        raise Refused("This button does not belong to this order. Nothing was changed.")
+        raise Refused("This button does not belong to this order, or the demo data was reset since. Nothing was changed. Open the order again.")
     if action != "cancel" and action not in ACTIONS[visit.step]:
         raise Refused(f"That cannot be done in {NAMES[visit.step]}. Steps cannot be skipped.")
     if not (may_cancel(role) if action == "cancel" else may_act(role, visit)):

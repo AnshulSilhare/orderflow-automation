@@ -8,7 +8,8 @@ import random
 from datetime import timedelta
 from pathlib import Path
 
-from app.models import (AuditLog, Base, Customer, Item, Note, Order, OrderLine, Session, StepLimit, StepLog, engine)
+from app.database import Session, engine
+from app.models import AuditLog, Base, Customer, DemoState, Item, Note, Order, OrderLine, StepLimit, StepLog
 from app.rules import credit_check
 from app.timing import add_hours, end_of_day, now
 from app.workflow import CANCELLED, DISPATCHED, STEPS, STOCK_RESERVED
@@ -111,6 +112,7 @@ def seed(session, at=None):
     """Fills empty tables. `at` is the moment the demo is set to, normally now."""
     at = at or now()
     rng = random.Random(2026)
+    session.merge(DemoState(id=1, filled_at=at))
     with PLANTED.open(newline="") as f:
         cases = {int(row["order_no"][-2:]): row["case"] for row in csv.DictReader(f)}
 
@@ -229,6 +231,7 @@ def result_text(order, step, following, case, is_open):
 
 
 def reset():
+    """Makes the tables new as well, for use after a change in models.py. The button in the app only changes the rows."""
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with Session() as session:

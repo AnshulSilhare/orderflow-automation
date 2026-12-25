@@ -6,10 +6,10 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
+import databases
 from app import main
 from app.models import Base, Item, Order
 from app.timing import add_hours, end_of_day, hours_between
@@ -20,7 +20,7 @@ AT = datetime(2026, 12, 28, 15, 0)  # a Monday afternoon
 
 
 def new_db(at=AT):
-    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    engine = databases.empty()
     Base.metadata.create_all(engine)
     make = sessionmaker(engine)
     with make() as session:

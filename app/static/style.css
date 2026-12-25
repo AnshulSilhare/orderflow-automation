@@ -75,6 +75,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .next details { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
 .next summary { width: fit-content; padding: 8px 0; color: var(--muted); font-size: 14px; cursor: pointer; }
 .next details form { padding-top: 8px; }
+.reset { width: fit-content; max-width: 100%; margin: -12px 0 16px; }
+.reset summary { width: fit-content; padding: 8px 0; color: var(--muted); font-size: 14px; cursor: pointer; }
+.reset form { display: grid; gap: 12px; justify-items: start; padding: 4px 0 8px; font-size: 14px; }
+.reset form p { max-width: 76ch; }
 
 /* Panels and the strip of figures */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--lift); }
@@ -169,7 +173,7 @@ th:last-child, td:last-child { padding-right: 24px; }
   .brand { margin: 0 8px 0 0; }
   #theme { margin: 0 0 0 auto; }
   .brand, .page, .chips a, .back, .btn, select, input { min-height: 44px; }
-  .next summary { padding: 12px 0; }
+  .next summary, .reset summary { padding: 12px 0; }
   .back { display: inline-flex; align-items: center; }
   .board { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .col + .col { border-left: 0; }
@@ -182,7 +186,7 @@ th:last-child, td:last-child { padding-right: 24px; }
   .wrap { padding: 0 16px 24px; }
   .wrap > .panel { margin: 0 0 16px; }
   .btn, .line input { flex-grow: 1; }
-  .next form { justify-items: stretch; }
+  .next form, .reset form { justify-items: stretch; }
   .cols, .cols > div { gap: 16px; }
   h1 { font-size: 24px; line-height: 32px; }
   #theme span { display: none; }

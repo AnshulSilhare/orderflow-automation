@@ -1,20 +1,21 @@
 """Checks for Session 2: moving steps, credit rule, stock rule, backorder, cancel, roles, history and double clicks.
 
-TO REPEAT IN SESSION 3: the tests under "At the same moment" must also run on Postgres. SQLite locks the whole file,
-not single rows, so passing here does not prove that the row locks in moves.py work.
+The tests under "At the same moment" matter most on Postgres (see databases.py). SQLite locks the whole file,
+not single rows, so passing there does not prove that the row locks in moves.py work.
 """
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from threading import Barrier
+from time import sleep
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Text, create_engine, select
+from sqlalchemy import Text, select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app import main
+import databases
+from app import main, moves
 from app.models import AuditLog, Base, Customer, Item, Order, OrderLine, StepLog
 from app.moves import Refused, act
 from app.rules import credit_check
@@ -36,10 +37,7 @@ READY = new_db()  # filled once, then copied for each test, which is faster
 
 
 def fresh_db():
-    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    with READY.kw["bind"].connect() as ready, engine.connect() as copy:
-        ready.connection.driver_connection.backup(copy.connection.driver_connection)
-    return sessionmaker(engine)
+    return sessionmaker(databases.copy_of(READY.kw["bind"]))
 
 
 @pytest.fixture
@@ -426,10 +424,10 @@ def test_second_click_changes_nothing(client, db, step, action):
     assert everything(db) == after
 
 
-# At the same moment. REPEAT ON POSTGRES IN SESSION 3, see the note at the top.
+# At the same moment. See the note at the top.
 @pytest.fixture
 def file_db(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    engine = databases.for_many(tmp_path)
     Base.metadata.create_all(engine)
     make = sessionmaker(engine)
     with make() as session:
@@ -455,6 +453,17 @@ def together(make, moves):
         return sorted(pool.map(run, moves), key=str)
 
 
+def slow_down(monkeypatch, rule):
+    """Waits between reading the numbers and saving. Without the row lock, both moves would now read the same old numbers."""
+    real = getattr(moves, rule)
+
+    def slow(*numbers):
+        answer = real(*numbers)
+        sleep(0.5)
+        return answer
+    monkeypatch.setattr(moves, rule, slow)
+
+
 def test_eight_clicks_at_once_move_an_order_once(file_db):
     with file_db() as db:
         order = get(db, "SO-1051")
@@ -472,21 +481,23 @@ def test_dispatch_and_cancel_at_once_only_one_wins(file_db):
     assert together(file_db, [("SO-1051", visit, "dispatch"), ("SO-1051", visit, "cancel")]) == [409, "saved"]
 
 
-def test_last_stock_at_once_goes_to_one_order(file_db):
+def test_last_stock_at_once_goes_to_one_order(file_db, monkeypatch):
+    slow_down(monkeypatch, "shortages")
     with file_db() as db:
         item = same_last_stock(db)
-        moves = [(n, get(db, n).steps[-1].id, "check_stock") for n in ("SO-1057", "SO-1058")]
-    assert together(file_db, moves) == ["saved", "saved"]
+        clicks = [(n, get(db, n).steps[-1].id, "check_stock") for n in ("SO-1057", "SO-1058")]
+    assert together(file_db, clicks) == ["saved", "saved"]
     with file_db() as db:
         assert sorted(get(db, n).current_step for n in ("SO-1057", "SO-1058")) == ["BACKORDER_DATE", "PICKING"]
         assert db.get(Item, item).reserved == 10
 
 
-def test_credit_room_for_one_at_once_goes_to_one_order(file_db):
+def test_credit_room_for_one_at_once_goes_to_one_order(file_db, monkeypatch):
+    slow_down(monkeypatch, "credit_check")
     with file_db() as db:
         two_orders(db)
-        moves = [(n, get(db, n).steps[-1].id, "check_credit") for n in ("SO-1059", "SO-1060")]
-    assert together(file_db, moves) == ["saved", "saved"]
+        clicks = [(n, get(db, n).steps[-1].id, "check_credit") for n in ("SO-1059", "SO-1060")]
+    assert together(file_db, clicks) == ["saved", "saved"]
     with file_db() as db:
         assert sorted(get(db, n).current_step for n in ("SO-1059", "SO-1060")) == ["CREDIT_HOLD", "STOCK_CHECK"]
 

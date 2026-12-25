@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // A second click on the same button is not sent. The server also checks this, so it is only a comfort.
-  const forms = document.querySelectorAll('.next form');
+  const forms = document.querySelectorAll('.next form, .reset form');
   forms.forEach((form) => form.addEventListener('submit', (event) => { if (form.dataset.sent) event.preventDefault(); form.dataset.sent = 'yes'; }));
   window.addEventListener('pageshow', () => forms.forEach((form) => { delete form.dataset.sent; })); // after the Back button
 });

@@ -1,7 +1,11 @@
-"""Starts the app and serves the two pages: the order board and one order. Moves are done in moves.py."""
+"""Starts the app and serves the two pages: the order board and one order.
+
+Moves are done in moves.py, resets of the dummy data in demo.py.
+"""
+import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -10,14 +14,16 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.models import Base, Customer, Order, OrderLine, Session, StepLimit, StepLog, engine
+from app.database import Session, is_postgres
+from app.demo import new_day, reset_now, set_up
+from app.models import DemoState, Order, OrderLine, StepLimit, StepLog
 from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
 from app.rules import open_order_value, rupees, shortages
 from app.timing import first_open_day, hours_between, now
 from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
-from data.seed import seed
 
 HERE = Path(__file__).parent
 OWNERS = list(dict.fromkeys(owner for _, owner, _ in STEPS.values()))
@@ -25,11 +31,8 @@ OWNERS = list(dict.fromkeys(owner for _, owner, _ in STEPS.values()))
 
 @asynccontextmanager
 async def start(_app):
-    """Makes the tables, and fills them with the dummy data the first time."""
-    Base.metadata.create_all(engine)
     with Session() as db:
-        if not db.scalar(select(Customer.id).limit(1)):
-            seed(db)
+        set_up(db, now())
     yield
 
 
@@ -44,7 +47,7 @@ def chosen_role(request: Request) -> str:
 
 
 def on_every_page(request: Request) -> dict:
-    url = request.url.remove_query_params("saved")  # after a role change the old message should not come back
+    url = request.url.remove_query_params(["saved", "reset"])  # after a role change the old message should not come back
     return {"role": chosen_role(request), "roles": ROLES, "back": url.path + (f"?{url.query}" if url.query else "")}
 
 
@@ -52,8 +55,36 @@ pages = Jinja2Templates(directory=HERE / "templates", context_processors=[on_eve
 
 
 def get_db():
+    """The database for one visit. The first visit of a new day puts the dummy data back before the page is made."""
     with Session() as db:
+        new_day(db, now())
         yield db
+
+
+def one_moment(db=Depends(get_db)):
+    """For pages that only read. Every query sees the same moment, so a reset in between cannot mix old and new rows."""
+    if is_postgres(db):
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return db
+
+
+def asked_order(order_no: str) -> str:
+    """The order number in the web address. Postgres gives an error for a NUL character, so signs that cannot be shown are replaced."""
+    return "".join(c if c.isprintable() else "\ufffd" for c in order_no)
+
+
+@app.exception_handler(OperationalError)
+def database_away(request: Request, error: OperationalError):
+    """Only the kind of error goes to the log, because its text can name the server."""
+    logging.getLogger("uvicorn.error").warning("Database error: %s", type(error.orig).__name__)
+    return pages.TemplateResponse(request, "message.html", {"title": "The database is not answering", "text": "It may be waking up. Nothing was changed. Wait a few seconds and try again."},
+                                  status_code=503, headers={"Retry-After": "5"})
+
+
+@app.get("/health")
+def health():
+    """For Render, which asks every few seconds. It leaves the database alone, or Neon would never sleep and its free hours would run out."""
+    return {"status": "ok"}
 
 
 async def sent_form(request: Request) -> dict:
@@ -125,8 +156,9 @@ def dispatched_late(order: Order) -> bool:
 
 
 @app.get("/")
-def board(request: Request, owner: str = "", late: bool = False, db=Depends(get_db)):
+def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(one_moment)):
     at = now()
+    filled_at = db.scalar(select(DemoState.filled_at))
     owner = owner if owner in OWNERS else ""
     orders = db.scalars(select(Order).options(joinedload(Order.customer), selectinload(Order.steps))).all()
 
@@ -147,7 +179,17 @@ def board(request: Request, owner: str = "", late: bool = False, db=Depends(get_
         "dispatched": [(o, dispatched_late(o)) for o in newest if o.current_step == DISPATCHED],
         "cancelled": [o for o in newest if o.current_step == CANCELLED],
         "owners": OWNERS, "owner": owner, "late_only": late,
+        "manager": chosen_role(request) == MANAGER, "filled_at": filled_at,
+        "just_reset": reset and filled_at and at - filled_at < timedelta(minutes=5),
     })
+
+
+@app.post("/reset")
+def reset_demo(request: Request, db=Depends(get_db)):
+    if chosen_role(request) != MANAGER:
+        return pages.TemplateResponse(request, "message.html", {"title": "Not allowed", "text": "Only the Manager can reset the demo data. Nothing was changed."}, status_code=403)
+    reset_now(db, now())
+    return RedirectResponse("/?reset=1", status_code=303)
 
 
 @app.post("/role")
@@ -161,7 +203,7 @@ def choose_role(form=Depends(sent_form)):
 
 
 @app.post("/orders/{order_no}")
-def do_action(request: Request, order_no: str, form=Depends(sent_form), db=Depends(get_db)):
+def do_action(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
     visit = form.get("visit", "")
     try:
         act(db, order_no, int(visit) if visit.isascii() and visit.isdigit() and len(visit) < 10 else 0, form.get("action", ""), chosen_role(request), form, now())
@@ -172,7 +214,7 @@ def do_action(request: Request, order_no: str, form=Depends(sent_form), db=Depen
 
 
 @app.get("/orders/{order_no}")
-def show_order(request: Request, order_no: str, saved: bool = False, db=Depends(get_db)):
+def show_order(request: Request, order_no: str = Depends(asked_order), saved: bool = False, db=Depends(one_moment)):
     return order_page(request, order_no, db, saved=saved)
 
 

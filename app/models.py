@@ -1,12 +1,11 @@
-"""The database tables, and the connection to the database.
+"""The database tables. The connection is in database.py.
 
 Money is in whole rupees. Times are India time (IST), saved without a zone.
 """
-import os
 from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, String, Text, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -63,6 +62,7 @@ class OrderLine(Base):
 class StepLog(Base):
     """One row each time an order enters a step. finished_at is empty while the order is still there."""
     __tablename__ = "step_log"
+    __table_args__ = {"sqlite_autoincrement": True}  # numbers are never used again, so a button from before a reset does nothing
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
     step: Mapped[str] = mapped_column(String(20))
@@ -133,5 +133,8 @@ class AuditLog(Base):
     at: Mapped[datetime]
 
 
-engine = create_engine(os.environ.get("DATABASE_URL") or "sqlite:///orderflow.db")
-Session = sessionmaker(engine)
+class DemoState(Base):
+    """One row: when the dummy data was last put in."""
+    __tablename__ = "demo_state"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filled_at: Mapped[datetime]

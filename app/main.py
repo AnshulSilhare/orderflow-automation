@@ -1,7 +1,7 @@
-"""Starts the app and serves the pages: the order board, My work and one order.
+"""Starts the app and serves the pages: the order board, My work, the dashboard and one order.
 
 Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py,
-notes and delay reasons in suggestions.py.
+notes and delay reasons in suggestions.py. The numbers of the dashboard come from metrics.py.
 """
 import hmac
 import logging
@@ -22,6 +22,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.ai_reason import REASONS
 from app.database import Session, is_postgres
 from app.demo import new_day, reset_now, set_up
+from app.metrics import dashboard, dispatched_late, percent_text
 from app.models import DemoState, Order, OrderLine, StepLimit
 from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
 from app.reminders import messages, run_check
@@ -133,10 +134,6 @@ def most_urgent_first(pair):
     return -clock.share, order.order_no
 
 
-def dispatched_late(order: Order) -> bool:
-    return order.steps[-1].finished_at.date() > order.promised_date
-
-
 @app.get("/")
 def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(checked_moment)):
     at = now()
@@ -177,6 +174,12 @@ def my_work(request: Request, db=Depends(checked_moment)):
     told = messages(db, [c.log for _, c in mine], role)
     return pages.TemplateResponse(request, "my_work.html", {
         "at": at, "work": [(o, c, told.get(o.id)) for o, c in mine], "late": sum(c.late for _, c in mine), "manager": role == MANAGER})
+
+
+@app.get("/dashboard")
+def show_dashboard(request: Request, db=Depends(one_moment)):
+    at = now()
+    return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, **dashboard(db, at)})
 
 
 @app.post("/jobs/check", dependencies=[Depends(job_only)])

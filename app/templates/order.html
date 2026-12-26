@@ -111,10 +111,13 @@
     </section>
 
     <section class="panel" id="reason">
-      <div class="panel-head"><div><h2>Delay reason</h2><p class="small muted">For {{ slow.step | step }}. It counts only after a person has decided</p></div></div>
+      <div class="panel-head"><div><h2>Delay reason</h2><p class="small muted">For {{ slow.step | step }}. {% if suggestion and suggestion.source == "sample" %}{{ source.sample }}{% else %}It counts only after a person has decided{% endif %}</p></div></div>
       <div class="panel-body reason">
         {% macro ask(words) %}<form method="post" action="/orders/{{ order.order_no }}/suggest"><input type="hidden" name="visit" value="{{ slow.id }}"><button class="btn">{{ words }}</button></form>{% endmacro %}
-        {% if suggestion and suggestion.status != "pending" %}
+        {% if suggestion and suggestion.source == "sample" %}
+        <p><span class="muted">{{ source.sample }}</span><b>{{ reasons[suggestion.final_reason] }}</b></p>
+        <p class="small muted">This reason came with the dummy order. No person and no AI decided it.</p>
+        {% elif suggestion and suggestion.status != "pending" %}
         <p><b>{{ reasons[suggestion.final_reason] }}</b></p>
         <p class="small muted">{{ suggestion.status | capitalize }} by {{ suggestion.reviewed_by }}, {{ suggestion.reviewed_at | moment }}. {{ source[suggestion.source] }}: {{ reasons[suggestion.reason_code] }}</p>
         {% elif suggestion %}

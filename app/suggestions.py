@@ -12,13 +12,17 @@ from app.workflow import MANAGER, NAMES, ROLES, STEPS
 
 MAX_NOTE = 500
 PENDING, CONFIRMED, CHANGED, REPLACED = "pending", "confirmed", "changed", "replaced"
-SOURCE = {AI: "AI suggestion", "rule": "Rule suggestion"}
+SAMPLE = "sample"  # the planted reason of a finished dummy order, see data/seed.py
+SOURCE = {AI: "AI suggestion", "rule": "Rule suggestion", SAMPLE: "Sample data"}
 
 
 def slow_step(order, at) -> StepLog:
-    """The visit the delay reason is about: the open step, or for a finished order the step that was the latest."""
+    """The visit the delay reason is about: the open step, or for a finished order the step that was the latest.
+    A sample reason belongs to the step with the planted problem, even if that step was not the latest."""
     if order.current_step in STEPS:
         return order.steps[-1]
+    if sample := next((s.step_log_id for s in order.suggestions if s.source == SAMPLE), None):
+        return next(log for log in order.steps if log.id == sample)
     return max(order.steps, key=lambda log: -Clock(log, at).left)
 
 
@@ -91,7 +95,7 @@ def make_suggestion(db, order_no, visit_id, role, at) -> None:
 
 def check_open(db, visit):
     if (now := latest(db, visit)) and now.status != PENDING:
-        raise Refused("A person has already decided the reason for this step. Nothing was changed.", 409)
+        raise Refused("The reason for this step is already decided. Nothing was changed.", 409)
 
 
 def review(db, order_no, visit_id, role, form, at) -> None:

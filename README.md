@@ -68,7 +68,7 @@ flowchart LR
 - [x] Time limit for each step, with a reminder and then escalation
 - [x] AI agent that reads order notes and suggests a delay reason
 - [x] A person confirms or corrects every AI suggestion, and the change is logged
-- [ ] Dashboard: average time by step, late orders, top delay reasons
+- [x] Dashboard: average time by step, late orders, top delay reasons
 - [ ] User guide and SOP for each role
 
 ## Design rules
@@ -87,10 +87,26 @@ flowchart LR
 - **When the time is checked:** each time the board or My work opens, and by GitHub Actions 4 times a day from Monday to Saturday. The database marks a step only once, so a second check sends nothing. If the check fails, the pages still open and say so.
 - **Delay reason:** the owner of the step or the Manager asks for a suggestion. Gemini reads the notes, the step and the hours late. No order number, customer or amount is added. The reason must be on a fixed list and its evidence must be words from a note, otherwise it is rejected or marked unclear. The suggestion is "pending" until a person confirms or changes it. It never moves an order.
 - **Without AI:** if there is no key, an error, or more than 30 calls in an hour, fixed keywords are used and the page says "Rule suggestion".
+- **Sample reasons:** the 24 finished dummy orders with a planted problem start with that reason already decided, so the dashboard is not empty after a reset. They are marked "Sample data" on the order page and the dashboard. No person and no AI decided them, and they never count in the AI agreement.
+- **Dashboard:** see the table below. It shows roles, not people, and gives the count beside every average and percentage.
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
 - **Demo data:** the 60 orders go back to the start on the first visit of each new day (India time). The Manager can also do it with *Reset demo data*. If two people ask at the same moment, it happens once.
+
+### Dashboard numbers
+| Number | How it is counted |
+|---|---|
+| Open orders | Not dispatched or cancelled |
+| Late now | Open orders whose current step has reached its time limit, as on the board |
+| On-time dispatch | Dispatched on the promised date or before / all dispatched |
+| AI agreement | AI suggestions confirmed unchanged / all AI suggestions a person reviewed. Rule suggestions and sample reasons are left out |
+| Average time per step | Working hours of completed steps only. A step that ended because the order was cancelled is not completed |
+| Share of time by step | Hours in the step / hours in all steps, with open steps until now |
+| Delay hours by owner role | Working hours past the time limit, added up, with open steps until now |
+| Top delay reasons | Decided reasons only, never pending ones |
+
+There is no "time saved", because there is no real data from before. All of this is dummy data, not a business result.
 
 ## Stack
 Python, FastAPI, PostgreSQL on Neon (SQLite on your own computer), hosted on Render. Gemini API for the delay reason.

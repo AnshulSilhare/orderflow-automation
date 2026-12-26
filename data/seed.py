@@ -9,8 +9,9 @@ from datetime import timedelta
 from pathlib import Path
 
 from app.database import Session, engine
-from app.models import AuditLog, Base, Customer, DemoState, Item, Note, Order, OrderLine, StepLimit, StepLog
+from app.models import AuditLog, Base, Customer, DemoState, Item, Note, Order, OrderLine, StepLimit, StepLog, Suggestion
 from app.rules import credit_check
+from app.suggestions import CONFIRMED, SAMPLE
 from app.timing import add_hours, end_of_day, now
 from app.workflow import CANCELLED, DISPATCHED, STEPS, STOCK_RESERVED
 
@@ -185,6 +186,9 @@ def add_order(session, rng, n, case, customers, items, at):
         written = min(add_hours(log.started_at, 0.4), until)
         session.add(Note(order_id=order.id, step_log_id=log.id, author_role=log.owner_role,
                          text=texts[n % len(texts)], created_at=written))
+        if not is_open:  # so the dashboard has reasons to show after a reset. No person and no AI decided these
+            session.add(Suggestion(order_id=order.id, step_log_id=log.id, source=SAMPLE, reason_code=case, confidence="", evidence="",
+                                   status=CONFIRMED, final_reason=case))
         if n in OPEN_SHORT_ITEM and log.finished_at:
             session.add(Note(order_id=order.id, step_log_id=order.steps[-1].id, author_role="Planning",
                              text="Supplier confirmed the date by phone.", created_at=add_hours(log.finished_at, 1)))

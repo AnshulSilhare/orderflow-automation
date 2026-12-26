@@ -6,7 +6,7 @@ import urllib.error
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import ai_reason, suggestions
 from app.ai_reason import AI, REASONS, RULE, NoAnswer, by_keywords, checked
@@ -34,6 +34,15 @@ def no_real_ai(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("a real call was tried")
     monkeypatch.setattr(ai_reason.urllib.request, "urlopen", forbidden)
+
+
+@pytest.fixture(autouse=True)
+def without_sample_reasons(request):
+    """These tests are about reasons that are suggested in the app. The planted ones came in Session 6 and have their own tests there."""
+    for name in {"make", "file_db"} & set(request.fixturenames):
+        with request.getfixturevalue(name)() as db:
+            db.execute(delete(Suggestion).where(Suggestion.source == suggestions.SAMPLE))
+            db.commit()
 
 
 @pytest.fixture

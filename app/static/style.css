@@ -2,7 +2,7 @@
    Spacing is in steps of 4px. Red, amber and green are only used for status. */
 :root {
   --bg: #E6EAF0; --surface: #FFFFFF; --band: #F2F5F9; --sunk: #E9EDF2; --hover: #F2F5F9;
-  --ink: #15181E; --muted: #555D6A; --line: #DAE0E8; --line2: #BCC4CF; --bar: #AEB6C2;
+  --ink: #15181E; --muted: #555D6A; --line: #DAE0E8; --line2: #BCC4CF; --bar: #AEB6C2; --sample: #8791A1;
   --nav: #18212F; --nav-ink: #F1F4F8; --nav-muted: #AEB8C7; --nav-line: #2C3748; --nav-on: #2F4060;
   --accent: #2450B2; --accent-soft: #E3EBFB;
   --critical: #B42318; --critical-soft: #FDECEA; --warn: #7F4C00; --ok: #1C6B3D;
@@ -12,7 +12,7 @@
 }
 [data-theme="dark"] {
   --bg: #0F1216; --surface: #1C2128; --band: #262D36; --sunk: #303843; --hover: #262D36;
-  --ink: #EDEEF0; --muted: #ABB3BF; --line: #343C47; --line2: #505B69; --bar: #636D7B;
+  --ink: #EDEEF0; --muted: #ABB3BF; --line: #343C47; --line2: #505B69; --bar: #636D7B; --sample: #7F8A9A;
   --nav: #171D27;
   --accent: #92B4F8; --accent-soft: #26344F;
   --critical: #FF9A8E; --critical-soft: #3B2424; --warn: #F0C070; --ok: #86D0A2;
@@ -180,6 +180,21 @@ textarea { width: 100%; padding: 8px 12px; line-height: 20px; resize: vertical; 
 .facts dt { color: var(--muted); }
 .facts dd { font-weight: 500; }
 
+/* Dashboard: the bars of one chart start at the same line and share one scale. Every value is also written as text */
+.chart { padding: 8px 0; list-style: none; font-size: 14px; line-height: 20px; }
+.chart li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 24px; padding: 10px 24px; }
+.chart b { font-size: 15px; font-weight: 500; }
+.chart div > b { display: block; }
+.chart p > b { margin-right: 4px; }
+.bars { display: flex; height: 12px; margin: 4px 0 6px; }
+.bars i { flex: none; width: calc(var(--v) * 100%); background: var(--accent); }
+.bars i + i { border-left: 2px solid var(--surface); }
+.bars i:last-child { border-radius: 0 4px 4px 0; }
+.bars .sample, .key .sample { background: var(--sample); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 16px 24px 0; font-size: 14px; line-height: 20px; }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); }
+
 /* Tables */
 .scroll { overflow-x: auto; padding: 8px 0; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
@@ -207,6 +222,7 @@ th:last-child, td:last-child { padding-right: 24px; }
   .cols, .done { grid-template-columns: minmax(0, 1fr); }
   .done > section + section { border-left: 0; border-top: 1px solid var(--line); }
 }
+@media (max-width: 760px) { .brand span, #theme span { display: none; } }
 @media (max-width: 600px) {
   .wrap { padding: 0 16px 24px; }
   .wrap > .panel { margin: 0 0 16px; }
@@ -214,11 +230,11 @@ th:last-child, td:last-child { padding-right: 24px; }
   .next form, .reset form { justify-items: stretch; }
   .cols, .cols > div { gap: 16px; }
   h1 { font-size: 24px; line-height: 32px; }
-  .brand span, #theme span { display: none; }
   .nav { gap: 4px; padding: 8px; }
   .nav > * { justify-content: center; }
   .brand { margin: 0; }
-  .page { gap: 8px; padding: 0 10px; }
+  .page { gap: 8px; padding: 0 8px; }
+  .page:not(#theme) .ico { display: none; } /* three pages fit only as words */
   .panel-head { padding: 12px 16px; }
   .panel-body, .figs { padding: 16px; }
   .figs { display: grid; grid-template-columns: 1fr 1fr; }
@@ -231,6 +247,8 @@ th:last-child, td:last-child { padding-right: 24px; }
   .done > section { padding: 16px; }
   .grid { grid-template-columns: 1fr 1fr; }
   .timeline li, .work li { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .chart li { grid-template-columns: minmax(0, 1fr); padding: 10px 16px; }
+  .key { padding: 16px 16px 0; }
   .urgent { padding: 12px 16px; }
   .timeline .ahead p { grid-column: 1; }
   th:first-child, td:first-child { padding-left: 16px; }
@@ -246,7 +264,8 @@ th:last-child, td:last-child { padding-right: 24px; }
   .log td:nth-child(3) { font-weight: 500; }
   .log td:empty { display: none; }
 }
-@media (max-width: 359px) { .page:not(#theme) .ico { display: none; } } /* very small screens: words only */
+@media (max-width: 409px) { .brand { display: none; } } /* Order board goes to the same page */
+@media (max-width: 359px) { .nav { gap: 0; } .page { padding: 0 6px; font-size: 13px; } }
 /* theme.js adds this while the theme changes, so text and background change together */
 .switching * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

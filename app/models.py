@@ -47,6 +47,7 @@ class Order(Base):
     steps: Mapped[list["StepLog"]] = relationship(order_by="StepLog.id")
     notes: Mapped[list["Note"]] = relationship(order_by="[Note.created_at, Note.id]")
     history: Mapped[list["AuditLog"]] = relationship(order_by="AuditLog.id")
+    suggestions: Mapped[list["Suggestion"]] = relationship(order_by="Suggestion.id")
 
 
 class OrderLine(Base):
@@ -86,12 +87,13 @@ class Note(Base):
 
 
 class Suggestion(Base):
-    """A suggested delay reason. It stays pending until a person confirms or corrects it."""
+    """A suggested delay reason. It stays pending until a person confirms or corrects it. Sample reasons are part of the dummy data:
+    they are decided from the start, and reviewed_by is empty because no person did it."""
     __tablename__ = "suggestions"
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
     step_log_id: Mapped[int] = mapped_column(ForeignKey("step_log.id"))
-    source: Mapped[str] = mapped_column(String(10))  # ai or rule
+    source: Mapped[str] = mapped_column(String(10))  # ai, rule or sample
     reason_code: Mapped[str] = mapped_column(String(30))
     confidence: Mapped[str] = mapped_column(String(10))
     evidence: Mapped[str] = mapped_column(String(500))

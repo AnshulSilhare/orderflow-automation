@@ -1,5 +1,6 @@
 """Checks for Session 3: the Postgres address, Neon waking up, first start, resets, /health and text that Postgres refuses."""
 import logging
+import re
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -323,3 +324,12 @@ def test_long_backorder_text_on_the_real_page(client, db):
     assert answer.status_code == 303
     saved = db.scalar(select(AuditLog.reason).where(AuditLog.new == "BACKORDER_DATE").order_by(AuditLog.id.desc()).limit(1))
     assert len(saved) > 800 and saved.count("needs") == 20 and saved in client.get("/orders/SO-1057?saved=1").text
+
+
+# Problem found in the Session 3 review
+@pytest.mark.parametrize("role", ["", "Sales"])
+def test_role_change_after_a_refused_reset_opens_the_board(site, role):  # 37
+    browser = site(role)
+    back = re.search(r'name="back" value="([^"]*)"', browser.post("/reset").text)[1]
+    answer = browser.post("/role", data={"role": "Manager", "back": back}, follow_redirects=True)
+    assert answer.status_code == 200 and "<h1>Order board</h1>" in answer.text

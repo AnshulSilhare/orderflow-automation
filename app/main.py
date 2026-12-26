@@ -48,7 +48,8 @@ def chosen_role(request: Request) -> str:
 
 def on_every_page(request: Request) -> dict:
     url = request.url.remove_query_params(["saved", "reset"])  # after a role change the old message should not come back
-    return {"role": chosen_role(request), "roles": ROLES, "back": url.path + (f"?{url.query}" if url.query else "")}
+    back = "/" if url.path == "/reset" else url.path + (f"?{url.query}" if url.query else "")  # /reset is only a button, there is no page to return to
+    return {"role": chosen_role(request), "roles": ROLES, "back": back}
 
 
 pages = Jinja2Templates(directory=HERE / "templates", context_processors=[on_every_page])

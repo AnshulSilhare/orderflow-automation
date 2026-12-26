@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}My work{% endblock %}
+{% block here %}{% endblock %}
+{% block here_work %} aria-current="page"{% endblock %}
+
+{% block main %}
+<header class="head">
+  <div>
+    <h1>My work</h1>
+    <p>{% if not role %}Choose your role at the top to see its work.
+      {%- elif manager %}{{ work | length }} open {{ "order is" if work | length == 1 else "orders are" }} past the time limit. The most urgent is first.
+      {%- else %}{{ role }}: {{ work | length }} open {{ "step" if work | length == 1 else "steps" }}, {{ late }} past the time limit. The most urgent is first.{% endif %}</p>
+  </div>
+  <p class="small">As of {{ at | moment }}. Working hours only, Mon to Sat, 9:30 to 18:30</p>
+</header>
+
+{% if role %}
+<section class="panel">
+  <div class="panel-head"><h2>{{ "Late orders" if manager else "To do now" }}</h2></div>
+  <ol class="work">
+    {% for order, clock, message in work %}
+    <li>
+      <div><a href="/orders/{{ order.order_no }}">{{ order.order_no }}</a><span>{{ order.customer.name or "No customer yet" }}</span></div>
+      <div><b>{{ order.current_step | step }}</b><span class="muted">{{ clock.log.owner_role }}</span></div>
+      <div><span class="st {{ clock.tone }}">{{ clock.text }}</span><span class="muted">Due {{ clock.log.due_at | moment }}</span></div>
+      {% if message %}<p class="muted">{{ "Escalated" if manager else "Reminder" }} {{ message.created_at | moment }}: {{ message.text }}</p>{% endif %}
+    </li>
+    {% else %}<li class="muted">{{ "No open order is past its time limit." if manager else "Nothing to do now." }}</li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

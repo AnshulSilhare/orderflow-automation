@@ -65,7 +65,7 @@ flowchart LR
 ## Version 1 scope
 - [x] Order board showing the current step, owner and time left
 - [x] Rules for credit check, stock check and backorder
-- [ ] Time limit for each step, with a reminder and then escalation
+- [x] Time limit for each step, with a reminder and then escalation
 - [ ] AI agent that reads order notes and suggests a delay reason
 - [ ] A person confirms or corrects every AI suggestion, and the change is logged
 - [ ] Dashboard: average time by step, late orders, top delay reasons
@@ -82,6 +82,9 @@ flowchart LR
 - **Stock check:** available = on hand minus reserved. Every item is reserved, or the whole order goes to backorder.
 - **Backorder:** Planning sets a date, enters what arrived, and the stock rule runs again.
 - **Dispatch:** stock goes down and the order value is added to the customer's outstanding amount.
+- **Time limits:** only working hours count, Monday to Saturday, 9:30 to 18:30. At 75% of the limit the owner gets one reminder. At 100% the Manager is told once. At 200% the order is shown in red at the top of the board. Messages are inside the app, there are no emails.
+- **My work:** the open steps of the chosen role, most urgent first. The Manager sees every late order. When a step is finished, its messages are no longer shown there.
+- **When the time is checked:** each time the board or My work opens, and by GitHub Actions 4 times a day from Monday to Saturday. The database marks a step only once, so a second check sends nothing. If the check fails, the pages still open and say so.
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
@@ -111,6 +114,11 @@ To run the checks, run `python -m pytest`. They use SQLite. To use Postgres, set
    - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
    - Health check path: `/health`
    - Environment: `DATABASE_URL`, with the connection string from Neon. Type it in Render only, never in a file.
+3. **Timed check:** make up a long random text and type it in two places, never in a file:
+   - Render: environment variable `JOB_TOKEN`
+   - GitHub: Settings, Secrets and variables, Actions, new repository secret `JOB_TOKEN`
+
+   To try it, open Actions, *Time limit check*, *Run workflow*. GitHub starts timed jobs only from `main`, sometimes some minutes late, and stops them after 60 days without a change in the repository.
 
 The first start makes the tables and the dummy data. `.python-version` tells Render to use Python 3.13. Both free plans go to sleep, so the first page after a quiet time is slow. `/health` does not use the database, so Neon can sleep.
 

@@ -215,6 +215,7 @@ def test_a_failed_reset_changes_nothing(db, monkeypatch):
 
 # Reset button
 def test_only_the_manager_sees_and_uses_the_button(site, file_db, fills):
+    site().get("/")  # the first visit sends the reminders
     with file_db() as db:
         before = everything(db)
     for role in ("", "Sales", "Transport"):
@@ -302,6 +303,7 @@ def test_health_does_not_wake_the_database(monkeypatch):
 
 # Text that Postgres refuses and SQLite does not
 def test_nul_in_the_web_address(client, db):
+    client.get("/")  # the first visit sends the reminders
     before = everything(db)
     client.cookies.set("role", "Manager")
     visit = get(db, "SO-1060").steps[-1].id

@@ -74,7 +74,7 @@
           <div><b>{{ c.log.step | step }}</b><span class="muted">{{ c.log.owner_role }}</span></div>
           <div class="bar"><i class="used {{ c.tone if current or c.late else 'past' }}" aria-hidden="true"><i style="--v:{{ [c.share, 1] | min | round(3) }}"></i></i>
             <span>{{ c.taken | hours }} of {{ c.limit | hours }}{% if c.late %}<span class="st act">{{ c.left | hours }} late</span>{% elif current %}<span class="st {{ c.tone }}">{{ c.text }}</span>{% endif %}</span></div>
-          <p class="muted">{% if current %}Started {{ c.log.started_at | moment }}{% else %}{{ c.log.result | sentence }} Finished {{ c.log.finished_at | moment }}{% endif %}</p>
+          <p class="muted">{% if current %}Started {{ c.log.started_at | moment }}{% else %}{{ c.log.result | sentence }} Finished {{ c.log.finished_at | moment }}{% endif %}{% if c.log.reminded_at %}. {{ c.log.owner_role }} reminded {{ c.log.reminded_at | moment }}{% endif %}{% if c.log.escalated_at %}. {{ manager }} told {{ c.log.escalated_at | moment }}{% endif %}</p>
         </li>
         {% endfor %}
         {% for step in ahead %}

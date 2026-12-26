@@ -1,15 +1,16 @@
-"""Starts the app and serves the two pages: the order board and one order.
+"""Starts the app and serves the pages: the order board, My work and one order.
 
-Moves are done in moves.py, resets of the dummy data in demo.py.
+Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py.
 """
+import hmac
 import logging
+import os
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -19,10 +20,11 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.database import Session, is_postgres
 from app.demo import new_day, reset_now, set_up
-from app.models import DemoState, Order, OrderLine, StepLimit, StepLog
+from app.models import DemoState, Order, OrderLine, StepLimit
 from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
+from app.reminders import messages, run_check
 from app.rules import open_order_value, rupees, shortages
-from app.timing import first_open_day, hours_between, now
+from app.timing import Clock, day_text, first_open_day, hours_text, moment, now
 from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
 
 HERE = Path(__file__).parent
@@ -49,7 +51,7 @@ def chosen_role(request: Request) -> str:
 def on_every_page(request: Request) -> dict:
     url = request.url.remove_query_params(["saved", "reset"])  # after a role change the old message should not come back
     back = "/" if url.path == "/reset" else url.path + (f"?{url.query}" if url.query else "")  # /reset is only a button, there is no page to return to
-    return {"role": chosen_role(request), "roles": ROLES, "back": back}
+    return {"role": chosen_role(request), "roles": ROLES, "back": back, "check_failed": getattr(request.state, "check_failed", False)}
 
 
 pages = Jinja2Templates(directory=HERE / "templates", context_processors=[on_every_page])
@@ -67,6 +69,24 @@ def one_moment(db=Depends(get_db)):
     if is_postgres(db):
         db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     return db
+
+
+def checked_moment(request: Request, db=Depends(get_db)):
+    """For the board and My work: sends the messages that are due, then reads. If the check fails, the page still opens and says so."""
+    try:
+        run_check(db, now())
+    except Exception as error:
+        db.rollback()
+        request.state.check_failed = True
+        logging.getLogger("uvicorn.error").warning("The time limit check failed: %s", type(error).__name__)
+    return one_moment(db)
+
+
+def job_only(request: Request):
+    """Lets only the GitHub job in. Without a JOB_TOKEN in the settings, nobody gets in."""
+    token = os.environ.get("JOB_TOKEN", "").strip()
+    if not token or not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {token}".encode()):
+        raise HTTPException(403, "JOB_TOKEN is missing or wrong")
 
 
 def asked_order(order_no: str) -> str:
@@ -94,62 +114,14 @@ async def sent_form(request: Request) -> dict:
     return dict(fields) if len(dict(fields)) == len(fields) else {}
 
 
-def hours_text(hours: float) -> str:
-    minutes = round(abs(hours) * 60)
-    if minutes == 0:
-        return "under 1 min"
-    h, m = divmod(minutes, 60)
-    return " ".join(part for part in (f"{h} h" if h else "", f"{m} min" if m else "") if part)
-
-
-def day_text(at) -> str:
-    return f"{at.day} {at:%b}" if at else "no date yet"
-
-
 pages.env.filters.update(
     rupees=lambda n: f"₹{rupees(n)}",
     hours=hours_text,
     day=day_text,
-    moment=lambda at: f"{day_text(at)}, {at:%H:%M}",
+    moment=moment,
     step=lambda code: NAMES.get(code, code),
     sentence=lambda text: text if text.endswith((".", "!", "?", "।")) else f"{text}.",
 )
-
-
-@dataclass
-class Clock:
-    """How one step stands against its time limit. Used by the board and the order page."""
-    log: StepLog
-    at: datetime
-
-    @property
-    def taken(self) -> float:
-        return hours_between(self.log.started_at, self.log.finished_at or self.at)
-
-    @property
-    def limit(self) -> float:
-        return hours_between(self.log.started_at, self.log.due_at)
-
-    @property
-    def left(self) -> float:
-        return self.limit - self.taken
-
-    @property
-    def share(self) -> float:
-        return self.taken / self.limit if self.limit > 0 else 1
-
-    @property
-    def late(self) -> bool:
-        return self.left < 0
-
-    @property
-    def tone(self) -> str:
-        """Red past the limit, amber from 75% of the time, green before that."""
-        return "act" if self.late else "wait" if self.share >= 0.75 else "good"
-
-    @property
-    def text(self) -> str:
-        return f"{hours_text(self.left)} {'late' if self.late else 'left'}"
 
 
 def dispatched_late(order: Order) -> bool:
@@ -157,7 +129,7 @@ def dispatched_late(order: Order) -> bool:
 
 
 @app.get("/")
-def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(one_moment)):
+def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(checked_moment)):
     at = now()
     filled_at = db.scalar(select(DemoState.filled_at))
     owner = owner if owner in OWNERS else ""
@@ -176,6 +148,7 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
     return pages.TemplateResponse(request, "board.html", {
         "at": at, "total": len(orders), "open_count": len(open_orders), "shown": len(shown), "columns": columns,
         "late": late_ones, "longest": max(late_ones, key=lambda pair: -pair[1].left, default=None),
+        "very_late": [(o, c) for o, c in shown if c.very_late],
         "soon": sum(c.tone == "wait" for _, c in open_orders),
         "dispatched": [(o, dispatched_late(o)) for o in newest if o.current_step == DISPATCHED],
         "cancelled": [o for o in newest if o.current_step == CANCELLED],
@@ -183,6 +156,24 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
         "manager": chosen_role(request) == MANAGER, "filled_at": filled_at,
         "just_reset": reset and filled_at and at - filled_at < timedelta(minutes=5),
     })
+
+
+@app.get("/my-work")
+def my_work(request: Request, db=Depends(checked_moment)):
+    """The open steps of the chosen role, most urgent first. For the Manager: every open step past its time limit."""
+    at, role = now(), chosen_role(request)
+    orders = db.scalars(select(Order).where(Order.current_step.in_(STEPS)).options(joinedload(Order.customer), selectinload(Order.steps))).all()
+    mine = [(o, c) for o in orders if (c := Clock(o.steps[-1], at)) and (c.late if role == MANAGER else c.log.owner_role == role)]
+    mine.sort(key=lambda pair: -pair[1].share)
+    told = messages(db, [c.log for _, c in mine], role)
+    return pages.TemplateResponse(request, "my_work.html", {
+        "at": at, "work": [(o, c, told.get(o.id)) for o, c in mine], "late": sum(c.late for _, c in mine), "manager": role == MANAGER})
+
+
+@app.post("/jobs/check", dependencies=[Depends(job_only)])
+def timed_check(db=Depends(get_db)):
+    """For the GitHub job. A failure is not hidden here, so the job turns red."""
+    return run_check(db, now())
 
 
 @app.post("/reset")

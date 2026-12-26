@@ -3,12 +3,20 @@
 The idea: turn a date and time into "working seconds since a fixed Monday". Then adding hours
 or finding the hours between two times is plain adding and subtracting.
 """
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
+
+from app.models import StepLog
 
 IST = timezone(timedelta(hours=5, minutes=30))
 OPEN = time(9, 30)
 DAY = 9 * 3600             # working seconds in one day
 MONDAY = date(2024, 1, 1)  # any Monday before the first order
+
+# Share of the time limit that is used
+REMIND_AT = 0.75  # the owner gets a reminder
+ESCALATE_AT = 1   # the Manager is told
+TOP_AT = 2        # red at the top of the board
 
 
 def now() -> datetime:
@@ -56,3 +64,60 @@ def first_open_day(at: datetime) -> date:
     while not is_working_day(day) or end_of_day(day) <= at:
         day += timedelta(days=1)
     return day
+
+
+def hours_text(hours: float) -> str:
+    minutes = round(abs(hours) * 60)
+    if minutes == 0:
+        return "under 1 min"
+    h, m = divmod(minutes, 60)
+    return " ".join(part for part in (f"{h} h" if h else "", f"{m} min" if m else "") if part)
+
+
+def day_text(at) -> str:
+    return f"{at.day} {at:%b}" if at else "no date yet"
+
+
+def moment(at) -> str:
+    return f"{day_text(at)}, {at:%H:%M}"
+
+
+@dataclass
+class Clock:
+    """How one step stands against its time limit. Used by the pages and by the timed check."""
+    log: StepLog
+    at: datetime
+
+    @property
+    def taken(self) -> float:
+        return hours_between(self.log.started_at, self.log.finished_at or self.at)
+
+    @property
+    def limit(self) -> float:
+        return hours_between(self.log.started_at, self.log.due_at)
+
+    @property
+    def left(self) -> float:
+        return self.limit - self.taken
+
+    @property
+    def share(self) -> float:
+        return self.taken / self.limit if self.limit > 0 else 1
+
+    @property
+    def late(self) -> bool:
+        """An open step is late from the moment the limit is reached. A step finished exactly then was in time."""
+        return self.left < 0 or (self.left == 0 and not self.log.finished_at)
+
+    @property
+    def very_late(self) -> bool:
+        return not self.log.finished_at and self.share >= TOP_AT
+
+    @property
+    def tone(self) -> str:
+        """Red past the limit, amber from 75% of the time, green before that."""
+        return "act" if self.late else "wait" if self.share >= REMIND_AT else "good"
+
+    @property
+    def text(self) -> str:
+        return f"{hours_text(self.left)} {'late' if self.late else 'left'}"

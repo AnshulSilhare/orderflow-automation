@@ -1,0 +1,36 @@
+name: Time limit check
+
+# Asks the live app to look for steps that are close to or past their time limit.
+# The app also does this when the board or My work opens, so a late or missed run loses nothing.
+on:
+  schedule:  # in UTC. Monday to Saturday, about 10:07, 12:37, 15:07 and 17:37 India time
+    - cron: "37 4 * * 1-6"
+    - cron: "7 7 * * 1-6"
+    - cron: "37 9 * * 1-6"
+    - cron: "7 12 * * 1-6"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: time-limit-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Ask the app to run the check
+        env:
+          APP_URL: https://orderflow-automation.onrender.com
+          JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
+        run: |
+          if [ -z "$JOB_TOKEN" ]; then
+            echo "::error::Add the secret JOB_TOKEN in this repository: Settings, Secrets and variables, Actions"
+            exit 1
+          fi
+          # The free app sleeps. Each try waits up to 2 minutes for it to wake up, with 3 more tries after a timeout or a server error.
+          # Trying again is safe, because the app sends each message only once. A wrong token is not tried again.
+          curl --silent --show-error --fail-with-body --request POST \
+            --max-time 120 --retry 3 --retry-delay 10 --retry-connrefused \
+            --header "Authorization: Bearer $JOB_TOKEN" "$APP_URL/jobs/check"

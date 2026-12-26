@@ -82,7 +82,7 @@
 
     <section class="block" id="notes">
       <h3>{{ "1. Read the notes" if is_open else "Notes" }}</h3>
-      {% if done == "note" %}<p class="did" role="status">{{ icon("done") }}Your note is added.</p>{% endif %}
+      {% if done == "note" and order.notes %}<p class="did" role="status">{{ icon("done") }}Your note is added.</p>{% endif %}
       <div class="notes">
         {% for note in order.notes | reverse %}
         <article><p>{{ note.text }}</p><p class="small muted">{{ note.author_role }}, {{ step_of[note.step_log_id] | step }}, {{ note.created_at | moment }}</p></article>

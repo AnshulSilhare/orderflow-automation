@@ -58,7 +58,7 @@ def chosen_role(request: Request) -> str:
 
 def on_every_page(request: Request) -> dict:
     url = request.url.remove_query_params(["saved", "reset", "hello", "done"])  # after a role change the old message should not come back
-    back = "/" if url.path == "/reset" else url.path + (f"?{url.query}" if url.query else "")  # /reset is only a button, there is no page to return to
+    back = inside(url.path + (f"?{url.query}" if url.query else ""))
     return {"role": chosen_role(request), "chosen": "role" in request.cookies, "hello": "hello" in request.query_params, "back": back, "check_failed": getattr(request.state, "check_failed", False)}
 
 
@@ -73,8 +73,14 @@ def role_first(request: Request):
 
 
 def inside(back: str) -> str:
-    """Only an address of this app, never another website."""
-    return back if back.startswith("/") and not back.startswith(("//", "/\\")) and back.isprintable() else "/"
+    """Only a page of this app, never another website. The address of a button has no page: it becomes its order, or the board."""
+    if not back.startswith("/") or back.startswith(("//", "/\\")) or not back.isprintable():
+        return "/"
+    path = back.split("?")[0].rstrip("/")
+    if path in ("/reset", "/role", "/jobs/check"):
+        return "/"
+    button = re.fullmatch(r"(/orders/[^/]+)/(note|suggest|reason)", path)
+    return button[1] if button else back
 
 
 def get_db():
@@ -176,7 +182,7 @@ def choose(request: Request, back: str = "/", db=Depends(one_moment)):
 
 
 @app.get("/", dependencies=[Depends(role_first)])
-def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(checked_moment)):
+def board(request: Request, owner: str = "", late: bool = False, reset: str = "", db=Depends(checked_moment)):
     at = now()
     filled_at = db.scalar(select(DemoState.filled_at))
     owner = owner if owner in OWNERS else ""
@@ -201,7 +207,7 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
         "cancelled": [o for o in newest if o.current_step == CANCELLED],
         "owners": OWNERS, "owner": owner, "late_only": late,
         "manager": chosen_role(request) == MANAGER, "filled_at": filled_at,
-        "just_reset": reset and filled_at and at - filled_at < timedelta(minutes=5),
+        "just_reset": reset in ("1", "already") and filled_at and at - filled_at < timedelta(minutes=5), "reset_again": reset == "already",
     })
 
 
@@ -256,8 +262,8 @@ def timed_check(db=Depends(get_db)):
 def reset_demo(request: Request, db=Depends(get_db)):
     if chosen_role(request) != MANAGER:
         return pages.TemplateResponse(request, "message.html", {"title": "Not allowed", "text": "Only the Manager can reset the demo data. Nothing was changed."}, status_code=403)
-    reset_now(db, now())
-    return RedirectResponse("/?reset=1", status_code=303)
+    done = reset_now(db, now())  # False for the second click of a double click
+    return RedirectResponse("/?reset=1" if done else "/?reset=already", status_code=303)
 
 
 @app.post("/role")

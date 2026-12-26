@@ -13,7 +13,7 @@
   <p class="small">As of {{ at | moment }}. Working hours only, Mon to Sat, 9:30 to 18:30</p>
 </header>
 
-{% if just_reset %}<p class="msg" role="status">The demo data was reset at {{ filled_at.strftime("%H:%M") }}. All {{ total }} orders are back at the start.</p>{% endif %}
+{% if just_reset %}<p class="msg" role="status">The demo data was {% if reset_again %}already reset at {{ filled_at.strftime("%H:%M") }}, a few seconds before. Changes made after that are still there.{% else %}reset at {{ filled_at.strftime("%H:%M") }}. All {{ total }} orders are back at the start.{% endif %}</p>{% endif %}
 {% if manager %}
 <details class="reset"><summary>Reset demo data</summary>
   <form method="post" action="/reset"><p>Puts all orders, stock and credit back to the start, for everyone who has this demo open. This also happens on the first visit of each day.{% if filled_at %} Last reset: {{ filled_at | moment }}.{% endif %}</p><button class="btn stop">Reset now</button></form>

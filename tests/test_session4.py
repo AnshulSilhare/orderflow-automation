@@ -36,7 +36,7 @@ def sent(db):
 
 def numbers(page):
     """The orders on My work, from top to bottom."""
-    return re.findall(r'<li>\s*<div><a href="/orders/(SO-\d+)"', page)
+    return re.findall(r'<li>\s*<span class="sign.*?</svg></span>\s*<div><a href="/orders/(SO-\d+)"', page)
 
 
 # When a message is sent

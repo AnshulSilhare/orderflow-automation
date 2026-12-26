@@ -10,14 +10,14 @@
 <header class="head no-print">
   <div>
     <a class="back" href="/process">Back to the process</a>
-    <h1>SOP: {{ sop.role }}</h1>
+    <div class="titled">{{ icons.sign(sop.role, sop.role | stage) }}<h1>SOP: {{ sop.role }}</h1></div>
     <p>Words in bold are written the same way in the app.</p>
   </div>
   <button class="btn" id="print" type="button">Print this SOP</button>
 </header>
-<nav class="chips sop-roles no-print" aria-label="SOP of each role">{% for slug, name in roles_sop %}<a href="/process/{{ slug }}"{% if name == sop.role %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+<nav class="chips sop-roles no-print" aria-label="SOP of each role">{% for slug, name in roles_sop %}<a href="/process/{{ slug }}"{% if name == sop.role %} aria-current="page"{% endif %}><i class="dot {{ name | stage }}"></i>{{ name }}</a>{% endfor %}</nav>
 
-<article class="panel sop{% if sop.parts | length > 1 %} two{% endif %}">
+<article class="panel staged {{ sop.role | stage }} sop{% if sop.parts | length > 1 %} two{% endif %}">
   <header class="panel-head only-print"><h1>SOP: {{ sop.role }}</h1><p class="small">OrderFlow, demo with dummy data. Words in bold are written the same way in the app.</p></header>
   <section><h2>1. Purpose</h2><p>{{ sop.purpose }}</p></section>
   <section><h2>2. When you act</h2>{{ points(sop.when) }}</section>
@@ -39,7 +39,7 @@
     {% if time_marks %}<ol class="marks">{% for part, what in time_marks %}<li><strong>{{ part }}</strong><span>{{ what | marked }}</span></li>{% endfor %}</ol>{% endif %}
   </section>
   <section><h2>5. If something is wrong, who to contact</h2>
-    <dl class="rows contact">{% for problem, who, how in sop.wrong %}<div><dt>{{ problem | marked }}</dt><dd>{% if who in icons.shapes %}{{ icons.icon(who) }}{% endif %}<span><strong>{{ who }}</strong>{% if how %}<span>{{ how | marked }}</span>{% endif %}</span></dd></div>{% endfor %}</dl></section>
+    <dl class="rows contact">{% for problem, who, how in sop.wrong %}<div><dt>{{ problem | marked }}</dt><dd class="{{ who | stage }}">{% if who in icons.shapes %}{{ icons.icon(who) }}{% endif %}<span><strong>{{ who }}</strong>{% if how %}<span>{{ how | marked }}</span>{% endif %}</span></dd></div>{% endfor %}</dl></section>
   <section><h2>6. What gets recorded</h2><ul class="ticks">{% for row in sop.recorded + recorded %}<li>{{ icons.icon("done") }}<span>{{ row | marked }}</span></li>{% endfor %}</ul></section>
   <section><h2>7. Version, date, owner</h2><dl class="about"><div><dt>Version</dt><dd>{{ version }}</dd></div><div><dt>Date</dt><dd>{{ date }}</dd></div><div><dt>Owner of this SOP</dt><dd>{{ kept_by }}</dd></div></dl></section>
 </article>

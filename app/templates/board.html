@@ -53,7 +53,7 @@
   {% endif %}
   <div class="board">
     {% for col in columns %}
-    <section class="col{% if not col.cards %} empty{% endif %}" data-steps="{{ col.steps | join(' ') }}">
+    <section class="col {{ col.steps[0] | stage }}{% if not col.cards %} empty{% endif %}" data-steps="{{ col.steps | join(' ') }}">
       <header><h3>{{ col.name }} <span>{{ col.cards | length }}</span></h3><p>{{ col.limit }} h limit{% if col.steps | length > 1 %} to set a date{% endif %}</p></header>
       {% for order, clock in col.cards %}
       <a class="card {{ clock.tone }}" href="/orders/{{ order.order_no }}">

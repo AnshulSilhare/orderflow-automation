@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#18212F">
 <title>{% block title %}{% endblock %} | OrderFlow</title>
 <meta name="description" content="Which step every order is in, who owns that step and how much time is left. Dummy data.">
 <link rel="icon" href="/static/icon.svg">
@@ -28,7 +29,7 @@
 <main class="wrap" id="main">
 {% block you %}
 <div class="you{% if hello %} new{% endif %}">
-  {{ icon("done" if hello else role) }}
+  <span class="{{ role | stage }}">{{ icon("done" if hello else role) }}</span>
   <p{% if hello %} role="status"{% endif %}>{% if role %}You are {{ "now " if hello }}<b>{{ role }}</b>{% else %}You are {{ "now " if hello }}<b>only looking around</b>{% endif %}<span class="muted">{% if hello and role %}Every page now shows what {{ role }} can do.{% elif not role %}Choose a role to work on orders.{% else %}Demo with dummy data. A real version needs logins.{% endif %}</span></p>
   <a class="btn" href="/start?back={{ back | urlencode }}">{{ "Change role" if role else "Choose a role" }}</a>
 </div>

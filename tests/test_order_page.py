@@ -176,7 +176,7 @@ def test_each_click_gets_an_answer(client, db):
 
 @pytest.mark.parametrize("step, number", SAMPLE.items())
 def test_the_line_of_steps_shows_where_the_order_is(client, step, number):
-    shown = re.findall(r'<li class="(\w+)"[^>]*><span>([^<]+)', opened(client, number).split('class="track"')[1].split("</ol>")[0])
+    shown = re.findall(r'<li class="(\w+)[^"]*"[^>]*><span>([^<]+)', opened(client, number).split('class="track"')[1].split("</ol>")[0])
     states = [state for state, _ in shown]
     assert states == sorted(states, key=["past", "now", "next"].index) and [name for state, name in shown if state == "now"] == [NAMES[step]]
     assert len({name for _, name in shown}) == len(shown) and shown[-1][1] == NAMES["DISPATCHED"]

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "icons.html" import sign %}
 {% block title %}Process and SOP{% endblock %}
 {% block here %}{% endblock %}
 {% block here_sop %} aria-current="page"{% endblock %}
@@ -7,14 +8,14 @@
 {% macro picture(map, id) %}
 <svg class="map{% if map.small %} map-small{% endif %}" viewBox="0 0 {{ map.width }} {{ map.height }}" aria-hidden="true">
   <defs><marker id="{{ id }}" viewBox="0 0 8 8" refX="7.500" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>
-  {% for lane in map.lanes %}<rect class="lane{% if loop.index is even %} odd{% endif %}" y="{{ lane.y }}" width="{{ map.width }}" height="{{ lane.height }}"/>
+  {% for lane in map.lanes %}<rect class="lane{% if loop.index is even %} odd{% endif %}" y="{{ lane.y }}" width="{{ map.width }}" height="{{ lane.height }}"/><rect class="lane-mark {{ lane.name | stage }}" y="{{ lane.y }}" width="4" height="{{ lane.height }}"/>
   {% endfor %}
   {% for a in map.arrows %}<path class="way" d="{{ a.path }}" marker-end="url(#{{ id }})"/>
   {% endfor %}
   {% for lane in map.lanes %}<text class="who" {% if map.names_right %}x="336" text-anchor="end"{% else %}x="{{ 8 if map.small else 16 }}"{% endif %} y="{{ lane.y + 16 if map.small else lane.middle + 5 }}">{{ lane.name }}</text>
   {% if lane.name == manager %}<text class="muted" x="{{ 8 if map.small else map.left + 7 }}" y="{{ lane.y + 38 if map.small else lane.middle + 5 }}">{{ "Told when a step is late. Can do any step." }}</text>{% endif %}
   {% endfor %}
-  {% for box in map.boxes %}<g transform="translate({{ box.x | round(1) }} {{ box.y }})">
+  {% for box in map.boxes %}<g{% if box.no %} class="{{ box.lane | stage }}"{% endif %} transform="translate({{ box.x | round(1) }} {{ box.y }})">
     {% if map.small and box.no %}<circle class="box" r="{{ map.box_w / 2 }}"/><text class="no" y="4.500">{{ box.no }}</text>
     {% elif map.small %}<circle class="box end" r="11"/><circle class="dot" r="5.500"/><text {% if box.column == 9 %}x="17" y="29" text-anchor="end"{% else %}x="17" y="4.500"{% endif %}>{{ box.name }}</text>
     {% else %}<rect class="box{% if not box.no %} end{% endif %}" x="{{ -map.box_w / 2 }}" y="{{ -map.box_h / 2 }}" width="{{ map.box_w }}" height="{{ map.box_h }}" rx="{{ 10 if box.no else map.box_h / 2 }}"/>
@@ -63,7 +64,7 @@
   <div class="panel-head"><div><h2>SOP for each role</h2><p class="small muted">One A4 page each</p></div></div>
   <div class="panel-body grid sop-cards">
     {% for slug, name, steps in sops %}
-    <a class="card" href="/process/{{ slug }}"><b>{{ name }}</b><span class="muted">{% for step, _ in steps %}{{ step }}{{ ", " if not loop.last }}{% else %}Late orders{% endfor %}</span>{% if name == role %}<span>Your role</span>{% endif %}</a>
+    <a class="card" href="/process/{{ slug }}">{{ sign(name, name | stage) }}<b>{{ name }}</b><span class="muted">{% for step, _ in steps %}{{ step }}{{ ", " if not loop.last }}{% else %}Late orders{% endfor %}</span>{% if name == role %}<span>Your role</span>{% endif %}</a>
     {% endfor %}
   </div>
 </section>

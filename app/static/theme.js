@@ -3,6 +3,10 @@ const root = document.documentElement;
 const save = (theme) => { try { localStorage.setItem('orderflow-theme', theme); } catch (_) { /* lasts for this page only */ } };
 try { root.dataset.theme = localStorage.getItem('orderflow-theme') || 'light'; } catch (_) { /* stays light */ }
 
+// The bar of a phone browser gets the colour of the top bar.
+const paint = () => document.querySelector('[name="theme-color"]').setAttribute('content', getComputedStyle(root).getPropertyValue('--nav').trim());
+paint();
+
 document.addEventListener('DOMContentLoaded', () => {
   const button = document.getElementById('theme');
   const label = () => {
@@ -17,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     root.offsetHeight; // applies the new colours before the fades come back
     root.classList.remove('switching');
     save(root.dataset.theme);
+    paint();
     label();
   };
 
@@ -40,5 +45,17 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pageshow', () => forms.forEach((form) => { // after the Back button
     delete form.dataset.sent;
     form.querySelector('.busy')?.classList.remove('busy');
+  }));
+
+  // An opened part that does not fit on the screen moves up, until its end or its first line is at the edge.
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll('main details > summary').forEach((summary) => summary.addEventListener('click', () => {
+    const part = summary.parentElement;
+    if (part.open) return; // it is closing
+    requestAnimationFrame(() => {
+      const box = part.getBoundingClientRect();
+      const hidden = box.bottom + 16 - window.innerHeight;
+      if (hidden > 0) window.scrollBy({ top: Math.min(hidden, box.top - 16), behavior: calm.matches ? 'instant' : 'smooth' });
+    });
   }));
 });

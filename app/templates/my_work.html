@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "icons.html" import icon %}
+{% from "icons.html" import icon, sign %}
 {% block title %}My work{% endblock %}
 {% block here %}{% endblock %}
 {% block here_work %} aria-current="page"{% endblock %}
@@ -23,6 +23,7 @@
   <ol class="work jobs">
     {% for order, clock, message in work %}
     <li>
+      {{ sign(clock.log.owner_role, order.current_step | stage) }}
       <div><a href="/orders/{{ order.order_no }}">{{ order.order_no }}</a><span class="muted">{{ order.customer.name or "No customer yet" }}</span></div>
       <div><b>{{ to_do[order.current_step] }}</b><span class="muted">{{ order.current_step | step }}{% if manager %}, {{ clock.log.owner_role }}{% endif %}</span></div>
       <div><span class="st {{ clock.tone }}">{{ clock.text }}</span><span class="muted">Due {{ clock.log.due_at | moment }}</span></div>

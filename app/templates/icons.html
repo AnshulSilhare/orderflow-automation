@@ -11,3 +11,5 @@
   "done": '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
 } %}
 {% macro icon(name) %}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ shapes[name] | safe }}</svg>{% endmacro %}
+{# The icon of a role on a soft square, in the colour of the stage #}
+{% macro sign(role, stage) %}<span class="sign {{ stage }}">{{ icon(role) }}</span>{% endmacro %}

@@ -12,7 +12,7 @@
 
 | Dashboard | Process map |
 |---|---|
-| [![Dashboard: open and late orders, time by step, delay hours by role, top delay reasons](docs/images/dashboard.webp)](docs/images/dashboard.webp) | [![Process map: 8 steps in 7 lanes, one lane for each role. Each step shows its time limit](docs/images/process-map.webp)](docs/images/process-map.webp) |
+| [![Dashboard: open and late orders, share of time by step, delay hours by role, and why orders are late](docs/images/dashboard.webp)](docs/images/dashboard.webp) | [![Process map: 8 steps in 7 lanes, one lane for each role. Each step shows its time limit](docs/images/process-map.webp)](docs/images/process-map.webp) |
 
 The pictures are from a local copy without an AI key. That is why the order page says "Rule suggestion": fixed keywords step in when there is no AI.
 
@@ -20,7 +20,7 @@ The pictures are from a local copy without an AI key. That is why the order page
 1. Open the [live demo](https://orderflow-automation.onrender.com) and choose **Credit approver**.
 2. Open **SO-1050**. Read the note, press **Suggest a reason**, then **Confirm**.
 3. Type a reason under "Finish the step" and press **Release the order**. It moves to the stock check.
-4. Open the **Dashboard**. Your decision is now in "Top delay reasons".
+4. Open the **Dashboard**. Your decision is now counted under "Why are orders late?".
 
 Everyone shares the same demo. If SO-1050 has already moved or its reason is already decided, press *Change role*, choose **Manager** and use *Reset demo data* on the Order board.
 
@@ -117,9 +117,9 @@ The dashboard shows roles, not people, because the aim is to fix steps.
 | On-time dispatch | Dispatched on the promised date or before / all dispatched |
 | AI agreement | AI suggestions confirmed unchanged / all AI suggestions a person reviewed. Rule suggestions and sample reasons are left out |
 | Average time per step | Working hours of completed steps only. A step that ended because the order was cancelled is not completed |
-| Share of time by step | Hours in the step / hours in all steps, with open steps until now |
-| Delay hours by owner role | Working hours past the time limit, added up, with open steps until now |
-| Top delay reasons | Decided reasons only, never pending ones |
+| Where does the time go? | Hours in the step / hours in all steps, with open steps until now |
+| Who has the most delay? | Working hours past the time limit, added up, with open steps until now |
+| Why are orders late? | Decided reasons only, never pending ones |
 
 ## Stack
 Python, FastAPI, PostgreSQL on Neon (SQLite on your own computer), hosted on Render. Gemini API for the delay reason.

@@ -1,11 +1,13 @@
-"""Starts the app and serves the pages: the order board, My work, the dashboard and one order.
+"""Starts the app and serves the pages: the order board, My work, the dashboard, one order, and the process with the SOPs.
 
 Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py,
-notes and delay reasons in suggestions.py. The numbers of the dashboard come from metrics.py.
+notes and delay reasons in suggestions.py. The numbers of the dashboard come from metrics.py,
+the process maps from process_map.py and the words of the SOPs from sop.py.
 """
 import hmac
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -15,10 +17,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import joinedload, selectinload
 
+from app import process_map, sop
 from app.ai_reason import REASONS
 from app.database import Session, is_postgres
 from app.demo import new_day, reset_now, set_up
@@ -124,6 +128,7 @@ pages.env.filters.update(
     day=day_text,
     moment=moment,
     step=lambda code: NAMES.get(code, code),
+    marked=lambda text: Markup(re.sub(r"\*(.+?)\*", r"<b>\1</b>", str(escape(text)))),  # *words of the app* in an SOP
     sentence=lambda text: text if text.endswith((".", "!", "?", "।")) else f"{text}.",
 )
 
@@ -145,7 +150,7 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
     open_orders.sort(key=most_urgent_first)
     shown = [(o, c) for o, c in open_orders if (not owner or c.log.owner_role == owner) and (c.late or not late)]
 
-    limits = {row.step: row for row in db.scalars(select(StepLimit))}
+    limits = step_limits(db)
     columns = [{"name": name, "limit": limits[steps[0]].limit_hours, "steps": steps,
                 "cards": [(o, c) for o, c in shown if o.current_step in steps]} for name, steps in COLUMNS]
 
@@ -180,6 +185,32 @@ def my_work(request: Request, db=Depends(checked_moment)):
 def show_dashboard(request: Request, db=Depends(one_moment)):
     at = now()
     return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, **dashboard(db, at)})
+
+
+def step_limits(db) -> dict:
+    return {row.step: row for row in db.scalars(select(StepLimit))}
+
+
+@app.get("/process")
+def show_process(request: Request, db=Depends(one_moment)):
+    """The process before and after, and the list of SOPs. Owners and time limits are read from the step_limits table."""
+    limits = step_limits(db)
+    before, after = process_map.before_map(), process_map.after_map(limits)
+    return pages.TemplateResponse(request, "process.html", {
+        "before": process_map.drawn(before), "before_small": process_map.drawn(before, small=True),
+        "after": process_map.drawn(after), "after_small": process_map.drawn(after, small=True), "ways": process_map.ways_out(after),
+        "manager": MANAGER, "cancel_rule": sop.CANCEL_RULE, "when_late": sop.WHEN_LATE,
+        "sops": [(slug, one["role"], sop.steps_of(one["role"], limits)) for slug, one in sop.SOPS.items()]})
+
+
+@app.get("/process/{slug}")
+def show_sop(request: Request, slug: str, db=Depends(one_moment)):
+    if slug not in sop.SOPS:
+        return pages.TemplateResponse(request, "message.html", {"title": "SOP not found", "text": "There is one SOP for each role. Open Process and SOP to see them."}, status_code=404)
+    one = sop.SOPS[slug]
+    return pages.TemplateResponse(request, "sop.html", {
+        "sop": one, "roles_sop": [(other, row["role"]) for other, row in sop.SOPS.items()], "limits": sop.steps_of(one["role"], step_limits(db)),
+        "time_rules": sop.time_rules(one["role"]), "recorded": sop.RECORDED_FOR_ALL, "version": sop.VERSION, "date": sop.DATE, "kept_by": sop.KEPT_BY})
 
 
 @app.post("/jobs/check", dependencies=[Depends(job_only)])
@@ -255,7 +286,7 @@ def order_page(request, order_no, db, refused=None, saved=False):
     at = now()
     clocks = [Clock(log, at) for log in order.steps]
     slow = slow_step(order, at)
-    limits = {row.step: row for row in db.scalars(select(StepLimit))}
+    limits = step_limits(db)
     return pages.TemplateResponse(request, "order.html", {
         "at": at, "order": order, "clocks": clocks, "is_open": order.current_step in STEPS,
         "ahead": [limits[step] for step in steps_ahead(order.current_step)],

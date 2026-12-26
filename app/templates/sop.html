@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}SOP {{ sop.role }}{% endblock %}
+{% block here %}{% endblock %}
+{% block here_sop %} aria-current="true"{% endblock %}
+
+{% macro points(rows) %}<ul>{% for row in rows %}<li>{{ row | marked }}</li>{% endfor %}</ul>{% endmacro %}
+
+{% block main %}
+<header class="head no-print">
+  <div>
+    <a class="back" href="/process">Back to the process</a>
+    <h1>SOP: {{ sop.role }}</h1>
+    <p>Words in bold are written the same way in the app.</p>
+  </div>
+  <button class="btn" id="print" type="button">Print this SOP</button>
+</header>
+<nav class="chips sop-roles no-print" aria-label="SOP of each role">{% for slug, name in roles_sop %}<a href="/process/{{ slug }}"{% if name == sop.role %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+
+<article class="panel sop">
+  <header class="panel-head only-print"><h1>SOP: {{ sop.role }}</h1><p class="small">OrderFlow, demo with dummy data. Words in bold are written the same way in the app.</p></header>
+  <section><h2>1. Purpose</h2><p>{{ sop.purpose }}</p></section>
+  <section><h2>2. When you act</h2>{{ points(sop.when) }}</section>
+  <section><h2>3. Steps</h2><div class="groups">
+    {% set count = namespace(done=0) %}
+    {% for title, steps in sop.steps %}
+    <div><h3>{{ title }}</h3>
+    <ol start="{{ count.done + 1 }}">{% for step in steps %}<li>{{ step | marked }}</li>{% endfor %}</ol></div>
+    {% set count.done = count.done + steps | length %}
+    {% endfor %}
+    <div><h3>What the app does</h3>{{ points(sop.rules) }}</div></div>
+  </section>
+  <section><h2>4. Time limit</h2><ul>{% for step, limit in limits %}<li>{{ step }}: {{ limit }}.</li>{% endfor %}{% for row in time_rules %}<li>{{ row | marked }}</li>{% endfor %}</ul></section>
+  <section><h2>5. If something is wrong, who to contact</h2>
+    <dl>{% for problem, who, how in sop.wrong %}<div><dt>{{ problem | marked }}</dt><dd><b>{{ who }}</b>. {{ how | marked }}</dd></div>{% endfor %}</dl></section>
+  <section><h2>6. What gets recorded</h2>{{ points(sop.recorded + recorded) }}</section>
+  <section><h2>7. Version, date, owner</h2><p>Version {{ version }}, {{ date }}. Owner of this SOP: {{ kept_by }}.</p></section>
+</article>
+{% endblock %}

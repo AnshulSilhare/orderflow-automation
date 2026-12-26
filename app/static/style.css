@@ -195,6 +195,43 @@ textarea { width: 100%; padding: 8px 12px; line-height: 20px; resize: vertical; 
 .key span { display: inline-flex; align-items: center; gap: 8px; }
 .key i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); }
 
+/* Process maps: a wide picture with names, or a small one with numbers and a list below it */
+.map-body { padding: 16px 12px 20px; }
+.map { display: block; width: 100%; height: auto; font-size: 14px; }
+.map-small { display: none; max-width: 480px; font-size: 12px; }
+.map text { fill: var(--ink); }
+.map .lane { fill: var(--surface); }
+.map .lane.odd { fill: var(--band); }
+.map .way { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.map .tip, .map .dot { fill: var(--muted); }
+.map .box { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.map .box.end { stroke: var(--muted); }
+.map .name, .map .who { font-weight: 500; }
+.map g text { font-size: 13px; }
+.map-small g text { font-size: 12px; }
+.map .muted, .map .words { fill: var(--muted); }
+.map .no, .map .badge-no { font-weight: 600; text-anchor: middle; }
+.map .badge { fill: var(--accent); }
+.map g .badge-no { fill: var(--surface); font-size: 12px; }
+.map-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.map-body > p { max-width: 90ch; margin-top: 16px; padding: 0 12px; }
+.work.pairs li { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
+.sop-cards { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); margin-top: 0; }
+
+/* SOP: one page to read, and one A4 page on paper */
+.sop-roles { margin-bottom: 16px; }
+.sop { max-width: 880px; padding: 4px 0; }
+.sop section { padding: 16px 24px; }
+.sop section + section { border-top: 1px solid var(--line); }
+.sop h2 { margin-bottom: 4px; font-size: 16px; }
+.sop h3 { margin: 12px 0 4px; }
+.sop ol, .sop ul { padding-left: 28px; }
+.sop li + li { margin-top: 2px; }
+.sop ::marker { color: var(--muted); }
+.sop b { font-weight: 600; }
+.sop dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; padding: 4px 0; }
+.only-print { display: none; }
+
 /* Tables */
 .scroll { overflow-x: auto; padding: 8px 0; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
@@ -222,7 +259,15 @@ th:last-child, td:last-child { padding-right: 24px; }
   .cols, .done { grid-template-columns: minmax(0, 1fr); }
   .done > section + section { border-left: 0; border-top: 1px solid var(--line); }
 }
-@media (max-width: 760px) { .brand span, #theme span { display: none; } }
+@media (max-width: 1040px) { /* the names no longer fit in the wide picture */
+  .map { display: none; }
+  .map-small { display: block; }
+  .map-list { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: grid; gap: 8px; margin-top: 16px; padding: 0 12px 0 36px; font-size: 14px; line-height: 20px; }
+  .map-list li > * { display: block; }
+  .map-list b { font-size: 15px; font-weight: 500; }
+}
+@media (max-width: 880px) { .brand span, #theme span { display: none; } }
+@media (max-width: 720px) { .page .more, .page:not(#theme) .ico { display: none; } } /* four pages fit only as words */
 @media (max-width: 600px) {
   .wrap { padding: 0 16px 24px; }
   .wrap > .panel { margin: 0 0 16px; }
@@ -234,7 +279,6 @@ th:last-child, td:last-child { padding-right: 24px; }
   .nav > * { justify-content: center; }
   .brand { margin: 0; }
   .page { gap: 8px; padding: 0 8px; }
-  .page:not(#theme) .ico { display: none; } /* three pages fit only as words */
   .panel-head { padding: 12px 16px; }
   .panel-body, .figs { padding: 16px; }
   .figs { display: grid; grid-template-columns: 1fr 1fr; }
@@ -247,6 +291,10 @@ th:last-child, td:last-child { padding-right: 24px; }
   .done > section { padding: 16px; }
   .grid { grid-template-columns: 1fr 1fr; }
   .timeline li, .work li { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .sop section { padding: 12px 16px; }
+  .sop dl div { grid-template-columns: minmax(0, 1fr); padding: 6px 0; }
+  .sop dt { color: var(--muted); }
+  .work.pairs li { grid-template-columns: minmax(0, 1fr); }
   .chart li { grid-template-columns: minmax(0, 1fr); padding: 10px 16px; }
   .key { padding: 16px 16px 0; }
   .urgent { padding: 12px 16px; }
@@ -264,8 +312,37 @@ th:last-child, td:last-child { padding-right: 24px; }
   .log td:nth-child(3) { font-weight: 500; }
   .log td:empty { display: none; }
 }
-@media (max-width: 409px) { .brand { display: none; } } /* Order board goes to the same page */
-@media (max-width: 359px) { .nav { gap: 0; } .page { padding: 0 6px; font-size: 13px; } }
+@media (max-width: 449px) { .brand { display: none; } } /* Order board goes to the same page */
+@media (max-width: 399px) { .nav { gap: 0; } .page { padding: 0 6px; font-size: 13px; } }
+@media (max-width: 345px) { .nav { flex-wrap: wrap; } } /* the theme button goes to a second line */
 /* theme.js adds this while the theme changes, so text and background change together */
 .switching * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* On paper: always the light colours, without the menu, the role bar and the buttons. Each SOP fits on one A4 page */
+@page { size: A4; margin: 12mm; }
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: #FFFFFF; --surface: #FFFFFF; --band: #F2F5F9; --sunk: #E9EDF2; --ink: #15181E; --muted: #444C58; --line: #C9D0DA; --line2: #AEB6C2;
+    --accent: #2450B2; --accent-soft: #E3EBFB; --side: 0px; --lift: none;
+    color-scheme: light;
+  }
+  body { font-size: 12.5px; line-height: 17px; }
+  .nav, .skip, .demo, .notice, .no-print { display: none; }
+  .only-print { display: block; }
+  .wrap { max-width: none; padding: 0; }
+  .panel { border-radius: 0; break-inside: avoid; }
+  .map-small { max-width: 420px; }
+  .map-list { grid-template-columns: 1fr 1fr; gap: 6px 36px; }
+  .sop { max-width: none; padding: 0; border: 0; }
+  .sop .panel-head { padding: 0 0 8px; border-bottom: 1px solid var(--ink); border-radius: 0; background: none; }
+  .sop h1 { font-size: 22px; line-height: 28px; }
+  .sop section { padding: 6px 0; }
+  .sop h2 { margin-bottom: 2px; font-size: 15px; line-height: 20px; }
+  .sop h3 { margin: 6px 0 2px; font-size: 12.5px; line-height: 17px; break-after: avoid; }
+  .sop li + li { margin-top: 0; }
+  .sop .groups { columns: 2; column-gap: 28px; } /* the numbers go down the left side first, then the right */
+  .sop .groups > div { break-inside: avoid; }
+  .sop .groups > div:first-child h3 { margin-top: 0; }
+  .sop dl div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0; }
+}

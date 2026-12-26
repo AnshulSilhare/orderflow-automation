@@ -8,7 +8,7 @@
 During an internship I studied order delays and found that more time was spent inside the company than in transport. The internal time was not split by step, so it was hard to say which step was slow or who owned the delay. I recommended tracking each step separately. This project builds that idea as a working app, using dummy data only.
 
 ## Before: delays are visible, reasons are not
-A simplified example of a typical manual process:
+Typical manual process, assumed for this demo:
 
 ```mermaid
 flowchart LR
@@ -35,23 +35,28 @@ flowchart TB
     A[Order entered]
   end
   subgraph Accounts
-    B{Credit OK?} -- No --> B1[Approver decides]
+    B{Credit OK?}
+  end
+  subgraph Approver[Credit approver]
+    B1[Credit hold: release or reject]
   end
   subgraph Warehouse
     C{In stock?} -- Yes --> P[Pick the order]
   end
   subgraph Planning
-    C1[Backorder with expected date]
+    C1[Backorder: set date] --> C2[Backorder: wait for stock]
+    C2 -- Still short --> C1
   end
   subgraph Transport
     D[Stage, load and dispatch]
   end
   A --> B
   B -- Yes --> C
-  B1 -- Approved --> C
-  B1 -- Rejected --> X[Cancelled]
+  B -- No --> B1
+  B1 -- Release --> C
+  B1 -- Reject --> X[Cancelled]
   C -- No --> C1
-  C1 -- Stock arrives --> P
+  C2 -- Enough --> P
   P --> D
 ```
 
@@ -89,6 +94,7 @@ flowchart LR
 - **Without AI:** if there is no key, an error, or more than 30 calls in an hour, fixed keywords are used and the page says "Rule suggestion".
 - **Sample reasons:** the 24 finished dummy orders with a planted problem start with that reason already decided, so the dashboard is not empty after a reset. They are marked "Sample data" on the order page and the dashboard. No person and no AI decided them, and they never count in the AI agreement.
 - **Dashboard:** see the table below. It shows roles, not people, and gives the count beside every average and percentage.
+- **Process and SOP:** the page shows the process before and after as swimlanes. Each of the 7 roles has an SOP that prints on one A4 page. Owners and time limits on it are read from the same table the app uses. The "before" map is an example, not taken from a company.
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
@@ -156,6 +162,9 @@ The notes in `tests/orderflow_notes.csv` were made with AI help, and I checked e
 One run on 26 December 2026. Of the 6 that were not right, 2 were wrong answers and 4 got no answer because Gemini was busy (error 503). In the app the keywords step in when that happens. These are made-up notes, so this is not a business result.
 
 To repeat it: `python tests/check_notes.py`. The AI part needs `GEMINI_API_KEY` and `GEMINI_MODEL`.
+
+### SOP, 3 tasks for a person who does not know the app
+The tasks are in `docs/sop_friend_test.md`. The test has not been done yet, so there is no result here.
 
 ## Author
 **Anshul Silhare** - PGDM Research & Business Analytics, WeSchool Mumbai

@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     label();
   };
 
+  document.getElementById('print')?.addEventListener('click', () => window.print());
+
   // A second click on the same button is not sent. The server also checks this, so it is only a comfort.
   const forms = document.querySelectorAll('.next form, .reset form, .notes form, .reason form');
   forms.forEach((form) => form.addEventListener('submit', (event) => { if (form.dataset.sent) event.preventDefault(); form.dataset.sent = 'yes'; }));

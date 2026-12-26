@@ -16,18 +16,20 @@
 </header>
 <nav class="chips sop-roles no-print" aria-label="SOP of each role">{% for slug, name in roles_sop %}<a href="/process/{{ slug }}"{% if name == sop.role %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
 
-<article class="panel sop">
+<article class="panel sop{% if sop.parts | length > 1 %} two{% endif %}">
   <header class="panel-head only-print"><h1>SOP: {{ sop.role }}</h1><p class="small">OrderFlow, demo with dummy data. Words in bold are written the same way in the app.</p></header>
   <section><h2>1. Purpose</h2><p>{{ sop.purpose }}</p></section>
   <section><h2>2. When you act</h2>{{ points(sop.when) }}</section>
-  <section><h2>3. Steps</h2><div class="groups">
-    {% set count = namespace(done=0) %}
-    {% for title, steps in sop.steps %}
-    <div><h3>{{ title }}</h3>
-    <ol start="{{ count.done + 1 }}">{% for step in steps %}<li>{{ step | marked }}</li>{% endfor %}</ol></div>
-    {% set count.done = count.done + steps | length %}
-    {% endfor %}
-    <div><h3>What the app does</h3>{{ points(sop.rules) }}</div></div>
+  <section class="steps"><h2>3. Steps</h2>
+    {# A phone gets a picture of the phone page. The link opens the picture alone, to make it bigger #}
+    <div class="parts">{% for part in sop.parts %}
+    <div class="part">
+      {% if part.title %}<h3>{{ part.title }}</h3>{% endif %}
+      <a class="shot" href="/static/sop/{{ part.picture }}.webp"><picture><source media="screen and (max-width: 600px)" srcset="/static/sop/{{ part.picture }}-phone.webp"><img src="/static/sop/{{ part.picture }}.webp" alt="The page of order {{ part.order }} as {{ sop.role }}. The numbers 1 to {{ part.steps | length }} show where each step below is done."></picture></a>
+      <ol class="clicks">{% for text, _ in part.steps %}<li><span>{{ text | marked }}</span></li>{% endfor %}</ol>
+    </div>
+    {% endfor %}</div>
+    <h3>Good to know</h3>{{ points(sop.rules + help) }}
   </section>
   <section><h2>4. Time limit</h2><ul>{% for step, limit in limits %}<li>{{ step }}: {{ limit }}.</li>{% endfor %}{% for row in time_rules %}<li>{{ row | marked }}</li>{% endfor %}</ul></section>
   <section><h2>5. If something is wrong, who to contact</h2>

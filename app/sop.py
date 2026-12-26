@@ -1,6 +1,6 @@
 """The SOP (standard operating procedure) of each role, one A4 page each.
 
-Words between *stars* are written the same way in the app: buttons, fields, pages and headings. A test looks for each
+Each has a picture of the real order page with the numbers of the steps. Words between *stars* are written the same way in the app: buttons, fields, pages and headings. A test looks for each
 of them on the real pages. Limits in numbers come from the code, and time limits from the step_limits table.
 """
 from app.ai_reason import CALLS_PER_HOUR
@@ -9,83 +9,64 @@ from app.rules import MAX_OVERDUE_DAYS
 from app.timing import ESCALATE_AT, REMIND_AT, TOP_AT
 from app.workflow import CANCEL_ROLES, MANAGER, NAMES
 
-VERSION, DATE, KEPT_BY = "1.0", "26 December 2026", MANAGER
+VERSION, DATE, KEPT_BY = "2.0", "26 December 2026", MANAGER
 
 
-def open_order(role):
-    return [
-        "Open the app.",
-        f"Choose *{role}* in *Your role* at the top.",
-        "Press *Set role*.",
-        "Open *My work*.",
-        "Open the first order. The most urgent is first.",
-    ]
+# Each step is (text, place). The place is where its number stands in the picture: "#id" of a part of the page, or the words of a
+# button or link. scripts/sop_pictures.py puts the numbers there, and a test looks for each place on the real page.
+def first_steps(role, order="Open the first order, it is the most urgent."):
+    return [(f"Choose *{role}* in *Your role*. Press *Set role*.", "#role"), (f"Open *My work*. {order}", "My work")]
 
 
-def say_why(role):
-    return [
-        "Read *Notes*.",
-        f"If no note says why, type it in *New note as {role}*.",
-        "If you typed a note, press *Add note*.",
-        "If there is no suggestion yet, press *Suggest a reason*.",
-        "Read the suggestion under *Delay reason*.",
-        "If it is right, press *Confirm*.",
-        "If it is wrong, choose the right one in *Or another reason*.",
-        "If you chose another one, press *Change*.",
-    ]
+READ = ("Read the notes.", "#notes")
+LATE = ("Only if the step is late: press *Suggest a reason*. If it is right, press *Confirm*.", "Suggest a reason")
+CANCEL = "open *Cancel this order*, type why in *Reason* and press *Cancel the order*."
+
+# Under the steps, the same for every role that owns a step
+HELP = ["Late, but no note says why: open *Add a note*, type why, press *Add note*. Do it before you finish the step.",
+        "A suggestion is already there: only check it. If it is wrong, use *Or another reason* and press *Change*."]
+RED = ("A red message appears", MANAGER, "Read it first. Nothing was changed.")
+NO_TIME = ("You cannot finish in time", MANAGER, "Tell them before the limit.")
 
 
-START = "Open your order"
-LATE = "If the step is late and has no delay reason yet: record why before you finish it"
-CANCEL = ("Only if the order must be cancelled", [
-    "Open the order on the *Order board*.",
-    "Open *Cancel this order*.",
-    "Type why in *Reason*.",
-    "Press *Cancel the order*.",
-])
-SAVED = "Read the green message. It names the next step."
-RED = ("A red message appears", MANAGER, "Read the message first. Nothing was changed.")
-NO_TIME = ("You cannot finish in time", MANAGER, "Do this before the time limit is over.")
+def part(picture, order, steps, title="", hours=0, note=""):
+    """One picture and its steps. The picture is taken of this dummy order, `hours` after the start of the demo data.
+    `note` is typed into the order first, if the dummy order has none."""
+    return {"title": title, "picture": picture, "order": order, "steps": steps, "hours": hours, "note": note}
+
 
 SOPS = {
     "sales": {
         "role": "Sales",
         "purpose": "Only complete orders go into the process, so no later step has to stop and ask.",
         "when": [f"An order is in *{NAMES['ORDER_ENTRY']}*.", "A customer wants to cancel an order that is not dispatched yet."],
-        "steps": [
-            (START, open_order("Sales")),
-            (LATE, say_why("Sales")),
-            ("Send the order on", [
-                "Check the customer and the promised date under the order number.",
-                "Check each item and quantity under *Items*.",
-                "Press *Confirm the order*.",
-                SAVED,
-            ]),
-            CANCEL,
-        ],
+        "parts": [part("sales", "SO-1055", [
+            *first_steps("Sales"),
+            ("Check the items and quantities.", "#items"),
+            READ, LATE,
+            ("If the order is right, press *Confirm the order*.", "Confirm the order"),
+            (f"Only if the customer cancels: {CANCEL}", "#cancel"),
+        ])],
         "rules": ["The app needs a customer, at least one item and a promised date. Then the order goes to Credit check.",
-                  "Cancel: reserved stock is free again. A cancelled order cannot be brought back."],
+                  "To cancel an order in a later step, open it on the *Order board*. Reserved stock is free again. A cancelled order cannot be brought back."],
         "wrong": [("A customer, item, quantity or date is wrong or missing", MANAGER, "Do not confirm. Add a note. This demo has no page to change an order."),
-                  ("The customer asks why the order is waiting", "The owner of the step", "The name of the role is at the top of the order."), NO_TIME, RED],
+                  NO_TIME, RED],
         "recorded": ["\"Order complete\", or \"Cancelled\" with your reason."],
     },
     "accounts": {
         "role": "Accounts",
         "purpose": "Every order is checked against the same credit rule, with the numbers saved.",
         "when": [f"An order is in *{NAMES['CREDIT_CHECK']}*."],
-        "steps": [
-            (START, open_order("Accounts")),
-            (LATE, say_why("Accounts")),
-            ("Check the credit", [
-                "Read the numbers under *Customer credit*.",
-                "Press *Run the credit check*.",
-                SAVED,
-            ]),
-        ],
+        "parts": [part("accounts", "SO-1058", [
+            *first_steps("Accounts"),
+            ("Read the numbers under *Customer credit*.", "#credit"),
+            READ, LATE,
+            ("Press *Run the credit check*.", "Run the credit check"),
+        ], hours=1, note="Many orders came in today, the check started late.")],
         "rules": ["The app decides, not you. It adds outstanding, other open orders past credit and this order.",
-                  "Total more than the credit limit: Credit hold. Exactly at the limit passes.",
-                  f"Oldest unpaid bill more than {MAX_OVERDUE_DAYS} days overdue: Credit hold. Day {MAX_OVERDUE_DAYS} passes.",
-                  "Everything else: the order goes to Stock check."],
+                  f"Credit hold: the total is more than the limit, or the oldest unpaid bill is more than {MAX_OVERDUE_DAYS} days overdue. "
+                  f"Exactly at the limit passes. Day {MAX_OVERDUE_DAYS} passes.",
+                  "Everything else goes to Stock check."],
         "wrong": [("A number under *Customer credit* looks wrong", MANAGER, "Do not run the check. Add a note."),
                   ("The order is on hold and Sales asks why", "Credit approver", "This role decides now."), NO_TIME, RED],
         "recorded": ["Passed or on hold, with the limit, outstanding, other open orders, this order, the total and the days overdue."],
@@ -94,22 +75,17 @@ SOPS = {
         "role": "Credit approver",
         "purpose": "A person decides about each order on hold, and gives a reason.",
         "when": [f"An order is in *{NAMES['CREDIT_HOLD']}*."],
-        "steps": [
-            (START, open_order("Credit approver")),
-            (LATE, say_why("Credit approver")),
-            ("Decide", [
-                "Read why the order is on hold, under *Next action: Credit hold*.",
-                "Read *Notes*.",
-                "Decide if the order can go on.",
-                f"Type why in *Reason*, {MAX_REASON} characters at most.",
-                "If it can go on, press *Release the order*.",
-                "If it cannot, press *Reject and cancel*.",
-                "Read the green message.",
-            ]),
-        ],
+        "parts": [part("credit-approver", "SO-1050", [
+            *first_steps("Credit approver"),
+            ("Read the numbers under *Customer credit*.", "#credit"),
+            READ, LATE,
+            ("Type in *Reason* why you release or reject.", "#why"),
+            ("If the order can go on, press *Release the order*.", "Release the order"),
+            ("If it cannot, press *Reject and cancel*.", "Reject and cancel"),
+        ])],
         "rules": ["Release: the order goes to Stock check. The credit rule does not run again.",
                   "Reject: the order is cancelled. This cannot be undone.",
-                  "Without a reason the app saves nothing."],
+                  f"Without a reason the app saves nothing. {MAX_REASON} characters at most."],
         "wrong": [("The credit numbers look wrong", "Accounts", "Do this before you decide."),
                   ("You do not know when the customer will pay", "Sales", "Do this before you decide."), NO_TIME, RED],
         "recorded": ["\"Released\" or \"Rejected\", with your reason."],
@@ -117,76 +93,57 @@ SOPS = {
     "warehouse": {
         "role": "Warehouse",
         "purpose": "Stock is promised only once, and each order is picked complete.",
-        "when": [f"An order is in *{NAMES['STOCK_CHECK']}*.", f"An order is in *{NAMES['PICKING']}*."],
-        "steps": [
-            (START, open_order("Warehouse")),
-            (LATE, say_why("Warehouse")),
-            ("If the step is Stock check", [
-                "Press *Run the stock check*.",
-                SAVED,
-            ]),
-            ("If the step is Picking", [
-                "Pick every line under *Items*.",
-                "Compare the picked quantities with the list.",
-                "Press *All lines picked*.",
-                SAVED,
-            ]),
-        ],
-        "rules": ["Available stock is on hand minus reserved.",
-                  "Every item is available: all are reserved and the order goes to Picking.",
+        "when": [f"An order is in *{NAMES['STOCK_CHECK']}*.", f"An order is in *{NAMES['PICKING']}*. The picture shows this step."],
+        "parts": [part("warehouse", "SO-1048", [
+            *first_steps("Warehouse"),
+            ("Read *Items*. In Picking, pick every line.", "#items"),
+            READ, LATE,
+            ("In Picking, press *All lines picked*. In Stock check, press *Run the stock check* at the same place.", "All lines picked"),
+        ])],
+        "rules": ["Stock check: if every item is available, all are reserved and the order goes to Picking. Available is on hand minus reserved.",
                   "One item is short: nothing is reserved and the whole order goes to Planning. There are no part shipments.",
                   "After Picking the order goes to Transport."],
         "wrong": [("The shelf has less than the app says", MANAGER, "Do not press *All lines picked*. Add a note."),
                   ("Someone asks when short stock will come", "Planning", "Planning sets the date."), NO_TIME, RED],
-        "recorded": ["\"All items reserved\", or each short item with needed and available.", "\"All lines picked\"."],
+        "recorded": ["\"All items reserved\", or each short item with needed and available. \"All lines picked\"."],
     },
     "planning": {
         "role": "Planning",
         "purpose": "Every order that waits for stock has a date, and goes on when the stock is there.",
-        "when": [f"An order is in *{NAMES['BACKORDER_DATE']}*.", f"An order is in *{NAMES['BACKORDER_WAIT']}* and the stock has come."],
-        "steps": [
-            (START, open_order("Planning")),
-            (LATE, say_why("Planning")),
-            ("If the step is Backorder: set date", [
-                "Ask the supplier when the stock will come.",
-                "Enter the day in *Expected date*.",
-                "Press *Save the date*.",
-                SAVED,
-            ]),
-            ("If the step is Backorder: wait for stock", [
-                "Wait until the stock is there.",
-                "Count what came in.",
-                "Enter the number in *Received*, for each item shown.",
-                "Press *Stock arrived, check again*.",
-                SAVED,
-            ]),
+        "when": [f"Task A: stock is short and no date is set. The step is *{NAMES['BACKORDER_DATE']}*.",
+                 f"Task B: the stock has come. The step is *{NAMES['BACKORDER_WAIT']}*."],
+        "parts": [
+            part("planning-a", "SO-1053", [
+                *first_steps("Planning", "Open an order that needs a date."),
+                READ,
+                ("Ask the supplier for the day. Enter it in *Expected date*.", "#date"),
+                ("Press *Save the date*.", "Save the date"),
+            ], title="Task A: Give a date"),
+            part("planning-b", "SO-1046", [
+                *first_steps("Planning", "Open the order whose stock has come."),
+                READ,
+                ("Count what came in. Enter the number in *Received*.", "#finish input[type=number]"),
+                ("Press *Stock arrived, check again*.", "Stock arrived, check again"),
+            ], title="Task B: Stock has come"),
         ],
-        "rules": ["The date must be a working day, Monday to Saturday, and not over yet.",
-                  "Enough stock: all items are reserved and the order goes to Picking.",
-                  "Still short: the order goes back to *Backorder: set date*. Ask for a new date.",
-                  "No item is shown: enough stock is free now. Only press the button."],
+        "rules": ["Only if the step is late: under *Why is it late?* press *Suggest a reason*. If it is right, press *Confirm*.",
+                  "The date must be a working day, Monday to Saturday, and not over yet.",
+                  "Enough stock: all items are reserved and the order goes to Picking. Still short: do Task A again."],
         "wrong": [("The supplier gives no date", MANAGER, "Add a note."),
                   ("The stock does not come on the date", "Manager and Sales", "Add a note. The date cannot be changed while the order waits."), NO_TIME, RED],
-        "recorded": ["The expected date.", "What was received, and if all items were reserved."],
+        "recorded": ["The expected date. What was received, and if all items were reserved."],
     },
     "transport": {
         "role": "Transport",
         "purpose": "Picked orders leave on a vehicle, and the app shows them as dispatched only when they have left.",
         "when": [f"An order is in *{NAMES['STAGING']}*."],
-        "steps": [
-            (START, open_order("Transport")),
-            (LATE, say_why("Transport")),
-            ("Send the goods", [
-                "Arrange a vehicle.",
-                "Compare the goods with the list under *Items*.",
-                "Load the goods.",
-                "Send the vehicle.",
-                "Press *Loaded and dispatched*.",
-                "Read the green message.",
-            ]),
-        ],
-        "rules": ["The items are taken out of stock.",
-                  "The order value is added to the customer's outstanding amount.",
+        "parts": [part("transport", "SO-1049", [
+            *first_steps("Transport"),
+            ("Load the goods listed under *Items*.", "#items"),
+            READ, LATE,
+            ("When the vehicle has left, press *Loaded and dispatched*.", "Loaded and dispatched"),
+        ])],
+        "rules": ["The items are taken out of stock. The order value is added to the customer's outstanding amount.",
                   "A dispatched order cannot be cancelled or moved back."],
         "wrong": [("Goods are missing or damaged", "Warehouse", "Do not press the button. Add a note."),
                   ("There is no vehicle", MANAGER, "Add a note."),
@@ -198,32 +155,20 @@ SOPS = {
         "purpose": "Late orders get help, and every delay has a reason.",
         "when": ["A step has reached its time limit. The order is then in your *My work*, with the word *Escalated*.",
                  "Another role asks you for help."],
-        "steps": [
-            (START, open_order(MANAGER)),
-            ("Find out what is wrong", [
-                "Read the step and the owner at the top of the order.",
-                "Ask the owner what is missing.",
-            ]),
-            ("If the step has no delay reason yet: record why before it is finished", say_why(MANAGER)),
-            ("Only if the owner cannot finish the step", [
-                "Do the step with the SOP of that role. You have the same buttons.",
-            ]),
-            CANCEL,
-            ("Only if the demo must start again", [
-                "Open the *Order board*.",
-                "Open *Reset demo data*.",
-                "Press *Reset now*.",
-            ]),
-        ],
-        "rules": ["You can do every step, but you cannot skip one.",
-                  "Cancel: reserved stock is free again. A cancelled order cannot be brought back.",
-                  "Reset: everyone's changes are deleted, with their history."],
+        "parts": [part("manager", "SO-1048", [
+            *first_steps(MANAGER),
+            ("Read the step and the owner. Ask the owner what is missing.", "#now"),
+            READ, LATE,
+            ("Only if the owner cannot do it: finish the step with the SOP of that role.", "#finish"),
+            (f"Only if the order must stop: {CANCEL}", "#cancel"),
+        ])],
+        "rules": ["You can do every step, but you cannot skip one. A cancelled order cannot be brought back. Its reserved stock is free again.",
+                  "To start the demo again: on the *Order board* open *Reset demo data* and press *Reset now*. Everyone's changes are deleted, with their history."],
         "wrong": [("A credit number is wrong", "Accounts", ""), ("Stock is wrong", "Warehouse", ""), ("The stock does not come on the date", "Planning", ""),
                   ("The app does not open, or says the time limit check did not work", "The person who runs the app", "First wait a few seconds and open it again.")],
         "recorded": ["Each step you do, saved as Manager and not as the owner."],
     },
 }
-SLUG = {sop["role"]: slug for slug, sop in SOPS.items()}
 RECORDED_FOR_ALL = ["*History* shows the time, your role, the change and why. Notes and delay reasons are saved too.",
                     "The app saves your role, not your name. Type dummy data only."]
 

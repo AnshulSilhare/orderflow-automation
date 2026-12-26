@@ -22,8 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('print')?.addEventListener('click', () => window.print());
 
+  // Order page: all details are open on a wide screen. On a small one there is a short summary, and a button opens the rest.
+  const details = document.querySelector('.details > details');
+  const wide = window.matchMedia('(min-width: 961px)');
+  const fit = () => { if (details) details.open = wide.matches; };
+  fit();
+  wide.addEventListener('change', fit);
+
   // A second click on the same button is not sent. The server also checks this, so it is only a comfort.
-  const forms = document.querySelectorAll('.next form, .reset form, .notes form, .reason form');
+  const forms = document.querySelectorAll('.todo form, .reset form');
   forms.forEach((form) => form.addEventListener('submit', (event) => { if (form.dataset.sent) event.preventDefault(); form.dataset.sent = 'yes'; }));
   window.addEventListener('pageshow', () => forms.forEach((form) => { delete form.dataset.sent; })); // after the Back button
 });

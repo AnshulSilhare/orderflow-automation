@@ -197,7 +197,7 @@ def test_two_first_visits_at_once_reset_once(site, file_db, monkeypatch, fills):
     monkeypatch.setattr(main, "now", lambda: TOMORROW)
     pages = at_once(*[lambda url=url: site().get(url) for url in ("/", "/", "/orders/SO-1060", "/?late=1")])
     assert [p.status_code for p in pages] == [200] * 4 and fills == [TOMORROW]
-    assert "Next action: Order entry" in pages[2].text, "everyone sees the new data"
+    assert "Finish the step: Order entry" in pages[2].text, "everyone sees the new data"
     assert len(picture(file_db)) == 60 and filled_at(file_db) == TOMORROW
 
 

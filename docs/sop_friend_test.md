@@ -1,6 +1,6 @@
 # SOP test: 3 short tasks
 
-**Status: not done yet.**
+**Status: done once, with one friend, on version 1.0 of the SOPs.** The SOPs and the order page were changed after it. The new version is not tested with a friend yet.
 
 ## Before the test (for the person who runs it)
 1. Choose the role Manager and use *Reset demo data* on the Order board. The tasks need the orders as they are after a reset.
@@ -31,11 +31,28 @@ Order SO-1048 is late. First record the reason for the delay. All its items are 
 | 2 | SO-1053 is in *Backorder: wait for stock*. *Stock expected* is Wednesday of next week |
 | 3 | SO-1048 is in *Staging and vehicle*. *History* shows "Delay reason confirmed" or "Delay reason changed" before "Picking to Staging and vehicle", both by Warehouse. "Picking backlog" fits the note |
 
-## Notes from the test
-Fill this in only after the real test.
+## Feedback
+From the friend who did the 3 tasks.
 
-| Task | Finished without help? | Where they got stuck | What was changed in the SOP |
-|---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
+**What worked**
+- He did the tasks by following the SOPs. The instructions were quite clear.
+
+**What confused him**
+- Order page: the items and other details come too late. The release and reject buttons come before the information.
+- Order page: there are 2 to 3 places to type. He did not know where to put a note, or why.
+- Planning SOP: the two lines under "When you act" were confusing.
+- All SOPs: the point-wise steps are boring.
+
+**What he suggested**
+- Order page: actions on the left, details on the right, and a toggle for more details.
+- SOPs: pictures that show where to click.
+
+## What was changed after it
+| Feedback | Change |
+|---|---|
+| Details come too late | Order details are on the right, level with the actions. On a phone a short summary comes before the actions |
+| Buttons before the information | "What to do" is numbered: read the notes, why is it late (only if it is late), finish the step |
+| Did not know where to type | One line under each box says what it is for. "Add a note" opens with a toggle |
+| Toggle for more details | "Add a note", "Time in each step", "History" and "Cancel this order" open with a toggle |
+| Planning SOP not clear | Two tasks, each with its own picture: Task A, give a date. Task B, stock has come |
+| Boring steps, wants pictures | Each SOP has a picture of the real order page with numbers, and at most 8 short steps with the same numbers |

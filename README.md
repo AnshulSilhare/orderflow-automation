@@ -94,7 +94,7 @@ flowchart LR
 - **Without AI:** if there is no key, an error, or more than 30 calls in an hour, fixed keywords are used and the page says "Rule suggestion".
 - **Sample reasons:** the 24 finished dummy orders with a planted problem start with that reason already decided, so the dashboard is not empty after a reset. They are marked "Sample data" on the order page and the dashboard. No person and no AI decided them, and they never count in the AI agreement.
 - **Dashboard:** see the table below. It shows roles, not people, and gives the count beside every average and percentage.
-- **Process and SOP:** the page shows the process before and after as swimlanes. Each of the 7 roles has an SOP that prints on one A4 page. Owners and time limits on it are read from the same table the app uses. The "before" map is an example, not taken from a company.
+- **Process and SOP:** the page shows the process before and after as swimlanes. Each of the 7 roles has an SOP that prints on one A4 page, with a picture of the real order page and numbers that show where to click. `python scripts/sop_pictures.py` makes the pictures again from dummy data. It needs Chrome or Edge. Owners and time limits on it are read from the same table the app uses. The "before" map is an example, not taken from a company.
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
@@ -164,7 +164,7 @@ One run on 26 December 2026. Of the 6 that were not right, 2 were wrong answers 
 To repeat it: `python tests/check_notes.py`. The AI part needs `GEMINI_API_KEY` and `GEMINI_MODEL`.
 
 ### SOP, 3 tasks for a person who does not know the app
-The tasks are in `docs/sop_friend_test.md`. The test has not been done yet, so there is no result here.
+The tasks are in `docs/sop_friend_test.md`. One friend did them by following the first version of the SOPs. The feedback, and what was changed on the order page and in the SOPs after it, is in the same file. The new version has not been tested with a person yet.
 
 ## Author
 **Anshul Silhare** - PGDM Research & Business Analytics, WeSchool Mumbai

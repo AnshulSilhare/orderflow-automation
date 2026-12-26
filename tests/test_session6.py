@@ -21,7 +21,7 @@ FIVE = ["SO-1001", "SO-1005", "SO-1014", "SO-1016", "SO-1050"]
 def text_of(html, part=""):
     """What a person reads, on the page or in one panel."""
     if part:
-        html = re.search(rf'<section class="panel" id="{part}">.*?</section>', html, re.S)[0]
+        html = re.search(rf'<section class="(?:panel|block)" id="{part}">.*?</section>', html, re.S)[0]
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 

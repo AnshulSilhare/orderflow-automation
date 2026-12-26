@@ -210,7 +210,7 @@ def show_sop(request: Request, slug: str, db=Depends(one_moment)):
     one = sop.SOPS[slug]
     return pages.TemplateResponse(request, "sop.html", {
         "sop": one, "roles_sop": [(other, row["role"]) for other, row in sop.SOPS.items()], "limits": sop.steps_of(one["role"], step_limits(db)),
-        "time_rules": sop.time_rules(one["role"]), "recorded": sop.RECORDED_FOR_ALL, "version": sop.VERSION, "date": sop.DATE, "kept_by": sop.KEPT_BY})
+        "time_rules": sop.time_rules(one["role"]), "recorded": sop.RECORDED_FOR_ALL, "help": sop.HELP, "version": sop.VERSION, "date": sop.DATE, "kept_by": sop.KEPT_BY})
 
 
 @app.post("/jobs/check", dependencies=[Depends(job_only)])
@@ -285,16 +285,18 @@ def order_page(request, order_no, db, refused=None, saved=False):
         return pages.TemplateResponse(request, "missing.html", {"order_no": order_no}, status_code=404)
     at = now()
     clocks = [Clock(log, at) for log in order.steps]
-    slow = slow_step(order, at)
+    slow, sent_late = slow_step(order, at), order.current_step == DISPATCHED and dispatched_late(order)
+    suggestion = latest(db, slow)
     limits = step_limits(db)
     return pages.TemplateResponse(request, "order.html", {
         "at": at, "order": order, "clocks": clocks, "is_open": order.current_step in STEPS,
         "ahead": [limits[step] for step in steps_ahead(order.current_step)],
         "total_hours": sum(c.taken for c in clocks),
-        "sent_late": order.current_step == DISPATCHED and dispatched_late(order),
+        "sent_late": sent_late,
         "step_of": {log.id: log.step for log in order.steps},
         "may_act": may_act(chosen_role(request), clocks[-1].log), "may_cancel": may_cancel(chosen_role(request)), "manager": MANAGER,
-        "slow": slow, "suggestion": latest(db, slow), "may_decide": may_act(chosen_role(request), slow), "reasons": {code: name for code, (name, _) in REASONS.items()},
+        "slow": slow, "suggestion": suggestion, "show_reason": bool(Clock(slow, at).late or sent_late or suggestion),  # "Why is it late?" only if something is late
+        "may_decide": may_act(chosen_role(request), slow), "reasons": {code: name for code, (name, _) in REASONS.items()},
         "source": SOURCE, "max_note": MAX_NOTE, "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved and order.history[-1].old else None,
         "first_day": first_open_day(at),
         "short": shortages(order) if order.current_step == "BACKORDER_WAIT" else [],

@@ -1,4 +1,4 @@
-"""Starts the app and serves the pages: the order board, My work, the dashboard, one order, and the process with the SOPs.
+"""Starts the app and serves the pages: the choice of a role, the order board, My work, the dashboard, one order, and the process with the SOPs.
 
 Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py,
 notes and delay reasons in suggestions.py. The numbers of the dashboard come from metrics.py,
@@ -11,7 +11,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -57,12 +57,24 @@ def chosen_role(request: Request) -> str:
 
 
 def on_every_page(request: Request) -> dict:
-    url = request.url.remove_query_params(["saved", "reset"])  # after a role change the old message should not come back
+    url = request.url.remove_query_params(["saved", "reset", "hello", "done"])  # after a role change the old message should not come back
     back = "/" if url.path == "/reset" else url.path + (f"?{url.query}" if url.query else "")  # /reset is only a button, there is no page to return to
-    return {"role": chosen_role(request), "roles": ROLES, "back": back, "check_failed": getattr(request.state, "check_failed", False)}
+    return {"role": chosen_role(request), "chosen": "role" in request.cookies, "hello": "hello" in request.query_params, "back": back, "check_failed": getattr(request.state, "check_failed", False)}
 
 
 pages = Jinja2Templates(directory=HERE / "templates", context_processors=[on_every_page])
+
+
+def role_first(request: Request):
+    """Before anything else a visitor chooses a role, or only to look around. After that the page they wanted opens."""
+    if "role" not in request.cookies:
+        url = request.url
+        raise HTTPException(303, headers={"Location": "/start?back=" + quote(url.path + (f"?{url.query}" if url.query else ""))})
+
+
+def inside(back: str) -> str:
+    """Only an address of this app, never another website."""
+    return back if back.startswith("/") and not back.startswith(("//", "/\\")) and back.isprintable() else "/"
 
 
 def get_db():
@@ -139,7 +151,28 @@ def most_urgent_first(pair):
     return -clock.share, order.order_no
 
 
-@app.get("/")
+def work_of(role, orders, at) -> list:
+    """The open steps of a role, most urgent first. For the Manager: every open step past its time limit."""
+    mine = [(o, c) for o in orders if (c := Clock(o.steps[-1], at)) and (c.late if role == MANAGER else c.log.owner_role == role)]
+    return sorted(mine, key=most_urgent_first)
+
+
+def open_orders_of(db) -> list:
+    return db.scalars(select(Order).where(Order.current_step.in_(STEPS)).options(joinedload(Order.customer), selectinload(Order.steps))).all()
+
+
+@app.get("/start")
+def choose(request: Request, back: str = "/", db=Depends(one_moment)):
+    """The first page: who are you? Each role shows how much work is waiting."""
+    at, orders, choices = now(), open_orders_of(db), []
+    for role in ROLES:
+        work = work_of(role, orders, at)
+        choices.append((role, sop.JOBS[role], len(work), sum(c.late for _, c in work)))
+    choices.append(("", "See all orders. You cannot change anything.", 0, 0))
+    return pages.TemplateResponse(request, "start.html", {"choices": choices, "then": inside(back)})
+
+
+@app.get("/", dependencies=[Depends(role_first)])
 def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(checked_moment)):
     at = now()
     filled_at = db.scalar(select(DemoState.filled_at))
@@ -169,19 +202,16 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
     })
 
 
-@app.get("/my-work")
+@app.get("/my-work", dependencies=[Depends(role_first)])
 def my_work(request: Request, db=Depends(checked_moment)):
-    """The open steps of the chosen role, most urgent first. For the Manager: every open step past its time limit."""
     at, role = now(), chosen_role(request)
-    orders = db.scalars(select(Order).where(Order.current_step.in_(STEPS)).options(joinedload(Order.customer), selectinload(Order.steps))).all()
-    mine = [(o, c) for o in orders if (c := Clock(o.steps[-1], at)) and (c.late if role == MANAGER else c.log.owner_role == role)]
-    mine.sort(key=most_urgent_first)
+    mine = work_of(role, open_orders_of(db), at)
     told = messages(db, [c.log for _, c in mine], role)
     return pages.TemplateResponse(request, "my_work.html", {
-        "at": at, "work": [(o, c, told.get(o.id)) for o, c in mine], "late": sum(c.late for _, c in mine), "manager": role == MANAGER})
+        "at": at, "work": [(o, c, told.get(o.id)) for o, c in mine], "late": sum(c.late for _, c in mine), "manager": role == MANAGER, "to_do": sop.TO_DO})
 
 
-@app.get("/dashboard")
+@app.get("/dashboard", dependencies=[Depends(role_first)])
 def show_dashboard(request: Request, db=Depends(one_moment)):
     at = now()
     return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, **dashboard(db, at)})
@@ -191,7 +221,7 @@ def step_limits(db) -> dict:
     return {row.step: row for row in db.scalars(select(StepLimit))}
 
 
-@app.get("/process")
+@app.get("/process", dependencies=[Depends(role_first)])
 def show_process(request: Request, db=Depends(one_moment)):
     """The process before and after, and the list of SOPs. Owners and time limits are read from the step_limits table."""
     limits = step_limits(db)
@@ -203,7 +233,7 @@ def show_process(request: Request, db=Depends(one_moment)):
         "sops": [(slug, one["role"], sop.steps_of(one["role"], limits)) for slug, one in sop.SOPS.items()]})
 
 
-@app.get("/process/{slug}")
+@app.get("/process/{slug}", dependencies=[Depends(role_first)])
 def show_sop(request: Request, slug: str, db=Depends(one_moment)):
     if slug not in sop.SOPS:
         return pages.TemplateResponse(request, "message.html", {"title": "SOP not found", "text": "There is one SOP for each role. Open Process and SOP to see them."}, status_code=404)
@@ -229,11 +259,13 @@ def reset_demo(request: Request, db=Depends(get_db)):
 
 @app.post("/role")
 def choose_role(form=Depends(sent_form)):
-    """Remembers the role in a cookie and returns to the same page. Other websites cannot send this cookie with a form."""
-    back = form.get("back", "/")
-    inside = back.startswith("/") and not back.startswith(("//", "/\\"))
-    answer = RedirectResponse(back if inside else "/", status_code=303)
-    answer.set_cookie("role", form.get("role", "") if form.get("role") in ROLES else "", httponly=True, samesite="lax")
+    """Remembers the role in a cookie. Other websites cannot send this cookie with a form.
+    Then the page they came from opens and says that it worked. From the board, a role goes straight to its own work."""
+    role, back = form.get("role", "") if form.get("role") in ROLES else "", inside(form.get("back", "/"))
+    if role and back == "/":
+        back = "/my-work"
+    answer = RedirectResponse(back + ("&" if "?" in back else "?") + "hello=1", status_code=303)
+    answer.set_cookie("role", role, httponly=True, samesite="lax")
     return answer
 
 
@@ -244,17 +276,17 @@ def do_action(request: Request, order_no: str = Depends(asked_order), form=Depen
 
 @app.post("/orders/{order_no}/note")
 def write_note(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
-    return try_it(request, order_no, db, "#notes", lambda: add_note(db, order_no, visit_number(form), chosen_role(request), form, now()))
+    return try_it(request, order_no, db, "?done=note#notes", lambda: add_note(db, order_no, visit_number(form), chosen_role(request), form, now()))
 
 
 @app.post("/orders/{order_no}/suggest")
 def suggest_reason(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
-    return try_it(request, order_no, db, "#reason", lambda: make_suggestion(db, order_no, visit_number(form), chosen_role(request), now()))
+    return try_it(request, order_no, db, "?done=suggest#reason", lambda: make_suggestion(db, order_no, visit_number(form), chosen_role(request), now()))
 
 
 @app.post("/orders/{order_no}/reason")
 def decide_reason(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
-    return try_it(request, order_no, db, "#reason", lambda: review(db, order_no, visit_number(form), chosen_role(request), form, now()))
+    return try_it(request, order_no, db, "?done=reason#reason", lambda: review(db, order_no, visit_number(form), chosen_role(request), form, now()))
 
 
 def visit_number(form) -> int:
@@ -272,12 +304,20 @@ def try_it(request, order_no, db, then, job):
     return RedirectResponse(f"/orders/{order_no}{then}", status_code=303)
 
 
-@app.get("/orders/{order_no}")
-def show_order(request: Request, order_no: str = Depends(asked_order), saved: bool = False, db=Depends(one_moment)):
-    return order_page(request, order_no, db, saved=saved)
+@app.get("/orders/{order_no}", dependencies=[Depends(role_first)])
+def show_order(request: Request, order_no: str = Depends(asked_order), saved: bool = False, done: str = "", db=Depends(one_moment)):
+    return order_page(request, order_no, db, saved=saved, done=done)
 
 
-def order_page(request, order_no, db, refused=None, saved=False):
+def track(order) -> list:
+    """The way of this order from entry to the end: (step, "past", "now" or "next"). A step that comes again is shown once."""
+    ahead = [step for step in steps_ahead(order.current_step) if step != order.current_step]
+    past = [step for step in dict.fromkeys(log.step for log in order.steps) if step != order.current_step and step not in ahead]
+    end = [(DISPATCHED, "next")] if order.current_step in STEPS else []
+    return [*((step, "past") for step in past), (order.current_step, "now"), *((step, "next") for step in ahead), *end]
+
+
+def order_page(request, order_no, db, refused=None, saved=False, done=""):
     order = db.scalar(select(Order).where(Order.order_no == order_no).options(
         joinedload(Order.customer), selectinload(Order.steps), selectinload(Order.notes),
         selectinload(Order.history), selectinload(Order.lines).joinedload(OrderLine.item)))
@@ -290,7 +330,7 @@ def order_page(request, order_no, db, refused=None, saved=False):
     limits = step_limits(db)
     return pages.TemplateResponse(request, "order.html", {
         "at": at, "order": order, "clocks": clocks, "is_open": order.current_step in STEPS,
-        "ahead": [limits[step] for step in steps_ahead(order.current_step)],
+        "ahead": [limits[step] for step in steps_ahead(order.current_step)], "track": track(order), "done": done, "slugs": {one["role"]: slug for slug, one in sop.SOPS.items()},
         "total_hours": sum(c.taken for c in clocks),
         "sent_late": sent_late,
         "step_of": {log.id: log.step for log in order.steps},

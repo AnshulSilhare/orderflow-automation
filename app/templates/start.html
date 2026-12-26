@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Choose your role{% endblock %}
+{% block here %}{% endblock %}
+{% block you %}{% endblock %}
+
+{% block main %}
+<form class="start" method="post" action="/role">
+  <input type="hidden" name="back" value="{{ then }}">
+  <header>
+    <h1>Who are you today?</h1>
+    <p>OrderFlow shows where every order is, who has to act next, and how much time is left. Choose a role to see its work.</p>
+  </header>
+  <div class="roles">
+    {% for name, job, waiting, late in choices %}
+    <button name="role" value="{{ name }}"{% if chosen and name == role %} aria-current="true"{% endif %}>
+      {{ icon(name) }}
+      <b>{{ name or "Only look around" }}</b>
+      <span class="muted">{{ job }}</span>
+      {% if chosen and name == role %}<span class="tag">{{ "You are this now" if name else "You do this now" }}</span>
+      {% elif not name %}
+      {% elif late %}<span class="st act">{{ late }} late{% if waiting > late %}, {{ waiting }} to do{% endif %}</span>
+      {% elif waiting %}<span class="st good">{{ waiting }} to do</span>
+      {% else %}<span class="muted">Nothing to do now</span>{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+  <p class="small muted">Demo with dummy data. Anyone can pick a role here, a real version needs logins. You can change your role at any time.</p>
+</form>
+{% endblock %}

@@ -33,6 +33,7 @@
     <h1>Process and SOP</h1>
     <p>How an order moves, who owns each step, and one page of instructions for each role.</p>
   </div>
+  {% for slug, name, _ in sops if name == role %}<a class="btn" href="/process/{{ slug }}">Open my SOP</a>{% endfor %}
 </header>
 
 <section class="panel" id="before">

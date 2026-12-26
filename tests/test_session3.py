@@ -54,7 +54,7 @@ def site(file_db, monkeypatch):
     """The real app on a test database, with its own get_db, so the daily reset works as on the live site."""
     monkeypatch.setattr(main, "Session", file_db)
     monkeypatch.setattr(main, "now", lambda: AT)
-    return lambda role="": TestClient(main.app, follow_redirects=False, cookies={"role": role} if role else None)
+    return lambda role="": TestClient(main.app, follow_redirects=False, cookies={"role": role})
 
 
 # The address
@@ -135,7 +135,7 @@ def test_a_page_says_so_when_the_database_is_away(monkeypatch, caplog):
     monkeypatch.setattr(database.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(main, "Session", sessionmaker(database.connect(ADDRESS)))
     with caplog.at_level(logging.DEBUG):
-        answer = TestClient(main.app).get("/")
+        answer = TestClient(main.app, cookies={"role": ""}).get("/")
     assert answer.status_code == 503 and "not answering" in answer.text and "Database error: OperationalError" in caplog.text
     assert not any(secret in answer.text + caplog.text for secret in SECRETS)
 
@@ -238,7 +238,7 @@ def test_the_button_brings_the_same_data_back(site, file_db, monkeypatch):
     answer = site("Manager").post("/reset")
     assert answer.status_code == 303 and answer.headers["location"] == "/?reset=1"
     page = site("Manager").get("/?reset=1").text
-    assert "reset at 15:00. All 60 orders" in page and 'name="back" value="/"' in page
+    assert "reset at 15:00. All 60 orders" in page and 'href="/start?back=/"' in page
     assert [o[:4] for o in picture(file_db)] == [o[:4] for o in fresh]
     with file_db() as db:
         assert [i.id for i in db.scalars(select(Item)) if i.reserved < 0 or i.reserved > i.on_hand] == []
@@ -330,8 +330,8 @@ def test_long_backorder_text_on_the_real_page(client, db):
 
 # Problem found in the Session 3 review
 @pytest.mark.parametrize("role", ["", "Sales"])
-def test_role_change_after_a_refused_reset_opens_the_board(site, role):  # 37
+def test_role_change_after_a_refused_reset_opens_a_page(site, role):  # 37
     browser = site(role)
-    back = re.search(r'name="back" value="([^"]*)"', browser.post("/reset").text)[1]
+    back = re.search(r'href="/start\?back=([^"]*)"', browser.post("/reset").text)[1]
     answer = browser.post("/role", data={"role": "Manager", "back": back}, follow_redirects=True)
-    assert answer.status_code == 200 and "<h1>Order board</h1>" in answer.text
+    assert back == "/" and answer.status_code == 200 and "<h1>My work</h1>" in answer.text

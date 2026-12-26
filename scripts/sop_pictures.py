@@ -39,7 +39,7 @@ BROWSERS = ["chrome", "google-chrome", "chromium", "msedge", r"C:\Program Files\
 
 # Runs in the page. Puts a circle with the number beside each place, and returns where the picture ends
 NUMBERS = """(places) => {
-  const seen = (e) => e && e.getClientRects().length;
+  const seen = (e) => e && e.getClientRects().length && (e.matches('summary') || !e.closest('details:not([open])'));
   const css = getComputedStyle(document.documentElement);
   const marks = places.map((place, i) => {
     let spot = place.startsWith('#') ? document.querySelector(place) : [...document.querySelectorAll('button, a')].find((e) => seen(e) && e.textContent.trim() === place);
@@ -53,8 +53,9 @@ NUMBERS = """(places) => {
     // No number may cover a word: after a heading, under a menu link, on the corner of a box, on the left edge of a button or field
     if (heading) return {n: i + 1, x: box.right + 22, y: middle};
     if (spot.matches('summary')) return {n: i + 1, x: text.getBoundingClientRect().right + 22, y: middle};
-    if (spot.matches('a')) return {n: i + 1, x: box.left + box.width / 2, y: box.bottom + scrollY + 6};
-    if (spot.matches('section, select')) return {n: i + 1, x: box.left + 2, y: box.top + scrollY};
+    if (spot.matches('a:not(.btn)')) return {n: i + 1, x: box.left + box.width / 2, y: box.bottom + scrollY + 6};
+    if (spot.matches('section')) return {n: i + 1, x: box.left + 2, y: box.top + scrollY};
+    if (spot.matches('.you a')) return {n: i + 1, x: box.right - 1, y: box.top + scrollY};
     return {n: i + 1, x: box.left - 6, y: middle};
   });
   for (const {n, x, y} of marks) {

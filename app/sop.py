@@ -12,10 +12,28 @@ from app.workflow import CANCEL_ROLES, MANAGER, NAMES
 VERSION, DATE, KEPT_BY = "2.0", "26 December 2026", MANAGER
 
 
+# What a role does, for the page where the role is chosen
+JOBS = {
+    "Sales": "Checks new orders and confirms them.",
+    "Accounts": "Runs the credit check.",
+    "Credit approver": "Releases or rejects orders on hold.",
+    "Warehouse": "Checks the stock and picks the orders.",
+    "Planning": "Gives a date when stock is short.",
+    "Transport": "Loads the orders and sends them out.",
+    MANAGER: "Helps with every late order.",
+}
+# What has to be done in a step, for the list in My work
+TO_DO = {
+    "ORDER_ENTRY": "Check and confirm the order", "CREDIT_CHECK": "Run the credit check", "CREDIT_HOLD": "Release or reject the order",
+    "STOCK_CHECK": "Run the stock check", "BACKORDER_DATE": "Give a date for the stock", "BACKORDER_WAIT": "Enter the stock when it comes",
+    "PICKING": "Pick every line", "STAGING": "Load and dispatch",
+}
+
+
 # Each step is (text, place). The place is where its number stands in the picture: "#id" of a part of the page, or the words of a
 # button or link. scripts/sop_pictures.py puts the numbers there, and a test looks for each place on the real page.
 def first_steps(role, order="Open the first order, it is the most urgent."):
-    return [(f"Choose *{role}* in *Your role*. Press *Set role*.", "#role"), (f"Open *My work*. {order}", "My work")]
+    return [(f"Look at your role at the top. If it is not *{role}*, open *Change role* and choose it.", "Change role"), (f"Open *My work*. {order}", "My work")]
 
 
 READ = ("Read the notes.", "#notes")

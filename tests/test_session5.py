@@ -191,7 +191,7 @@ def test_the_page_says_where_the_suggestion_comes_from(gemini, monkeypatch, clie
     if not with_ai:
         monkeypatch.delenv("GEMINI_API_KEY")
     before = orders_only(db)
-    assert press(client, db, "suggest", "Warehouse").headers["location"] == "/orders/SO-1048#reason"
+    assert press(client, db, "suggest", "Warehouse").headers["location"] == "/orders/SO-1048?done=suggest#reason"
     page = client.get("/orders/SO-1048").text
     assert label in page and other not in page and "Not decided yet" in page and "Picking backlog" in page
     assert newest(db).status == "pending" and newest(db).final_reason is None and orders_only(db) == before
@@ -308,7 +308,7 @@ def test_a_trick_note_moves_nothing_and_confirms_nothing(gemini, client, db, ans
 
 # Notes
 def test_add_a_note(client, db):
-    assert press(client, db, "note", "Transport", text=" Truck  is\nlate <b>now</b>\u200b ").headers["location"] == "/orders/SO-1048#notes"
+    assert press(client, db, "note", "Transport", text=" Truck  is\nlate <b>now</b>\u200b ").headers["location"] == "/orders/SO-1048?done=note#notes"
     note = db.scalar(select(Note).order_by(Note.id.desc()).limit(1))
     assert (note.text, note.author_role, note.created_at) == ("Truck is late <b>now</b>", "Transport", AT)
     page = client.get("/orders/SO-1048").text

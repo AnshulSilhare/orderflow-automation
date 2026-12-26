@@ -58,7 +58,7 @@ def client(make, monkeypatch):
             yield session
     monkeypatch.setattr(main, "now", lambda: AT)
     main.app.dependency_overrides[main.get_db] = test_db
-    yield TestClient(main.app, follow_redirects=False)
+    yield TestClient(main.app, follow_redirects=False, cookies={"role": ""})  # only looking around
     main.app.dependency_overrides.clear()
 
 
@@ -380,12 +380,12 @@ def test_page_shows_only_what_the_role_may_do(client, db):
 
 def test_role_selector(client):
     answer = client.post("/role", data={"role": "Credit approver", "back": "/orders/SO-1050"})
-    assert answer.headers["location"] == "/orders/SO-1050" and "samesite=lax" in answer.headers["set-cookie"].lower()
-    assert "<option selected>Credit approver</option>" in client.get("/").text
+    assert answer.headers["location"] == "/orders/SO-1050?hello=1" and "samesite=lax" in answer.headers["set-cookie"].lower()
+    assert "You are <b>Credit approver</b>" in client.get("/").text
     for back in ("https://example.com", "//example.com", "/\\example.com"):
-        assert client.post("/role", data={"role": "Sales", "back": back}).headers["location"] == "/"
+        assert client.post("/role", data={"role": "Sales", "back": back}).headers["location"] == "/my-work?hello=1"
     client.post("/role", data={"role": "Boss"})
-    assert " selected>" not in client.get("/").text
+    assert "only looking around" in client.get("/").text
 
 
 # History
@@ -605,6 +605,8 @@ def test_no_double_full_stop(client, db):  # 36 b
 
 
 def test_role_change_keeps_the_filter(client):  # 36 c
-    assert 'name="back" value="/?owner=Warehouse"' in client.get("/?owner=Warehouse&saved=1").text
-    assert 'name="back" value="/?owner=Credit+approver&amp;late=1"' in client.get("/?owner=Credit%20approver&late=1").text
-    assert 'name="back" value="/orders/SO-1050"' in client.get("/orders/SO-1050?saved=1").text
+    assert 'href="/start?back=/%3Fowner%3DWarehouse"' in client.get("/?owner=Warehouse&saved=1").text
+    assert 'href="/start?back=/%3Fowner%3DCredit%2Bapprover%26late%3D1"' in client.get("/?owner=Credit%20approver&late=1").text
+    assert 'href="/start?back=/orders/SO-1050"' in client.get("/orders/SO-1050?saved=1").text
+    kept = client.post("/role", data={"role": "Sales", "back": "/?owner=Warehouse"}).headers["location"]
+    assert kept == "/?owner=Warehouse&hello=1"

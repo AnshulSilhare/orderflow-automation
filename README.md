@@ -88,6 +88,7 @@ flowchart LR
 - **Backorder:** Planning sets a date, enters what arrived, and the stock rule runs again.
 - **Dispatch:** stock goes down and the order value is added to the customer's outstanding amount.
 - **Time limits:** only working hours count, Monday to Saturday, 9:30 to 18:30. At 75% of the limit the owner gets one reminder. At 100% the Manager is told once. At 200% the order is shown in red at the top of the board. Messages are inside the app, there are no emails.
+- **Start:** the first page asks "Who are you today?" and shows how much work waits for each role. After that the role stands at the top of every page. It turns green when it was changed. *Only look around* opens everything without buttons to change an order.
 - **My work:** the open steps of the chosen role, most urgent first. The Manager sees every late order. When a step is finished, its messages are no longer shown there.
 - **When the time is checked:** each time the board or My work opens, and by GitHub Actions 4 times a day from Monday to Saturday. The database marks a step only once, so a second check sends nothing. If the check fails, the pages still open and say so.
 - **Delay reason:** the owner of the step or the Manager asks for a suggestion. Gemini reads the notes, the step and the hours late. No order number, customer or amount is added. The reason must be on a fixed list and its evidence must be words from a note, otherwise it is rejected or marked unclear. The suggestion is "pending" until a person confirms or changes it. It never moves an order.

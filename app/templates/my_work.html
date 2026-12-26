@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% block title %}My work{% endblock %}
 {% block here %}{% endblock %}
 {% block here_work %} aria-current="page"{% endblock %}
@@ -7,7 +8,7 @@
 <header class="head">
   <div>
     <h1>My work</h1>
-    <p>{% if not role %}Choose your role at the top to see its work.
+    <p>{% if not role %}Choose your role to see its work.
       {%- elif manager %}{{ work | length or "No" }} open {{ "orders are" if work | length > 1 else "order is" }} past the time limit.
       {%- elif work %}{{ role }}: {{ work | length }} open {{ "step" if work | length == 1 else "steps" }}, {{ late }} past the time limit.
       {%- else %}{{ role }} has no open steps.{% endif %}{% if work | length > 1 %} The most urgent is first.{% endif %}</p>
@@ -18,16 +19,23 @@
 {% if role %}
 <section class="panel">
   <div class="panel-head"><h2>{{ "Late orders" if manager else "To do now" }}</h2></div>
-  <ol class="work">
+  {% if work %}
+  <ol class="work jobs">
     {% for order, clock, message in work %}
     <li>
-      <div><a href="/orders/{{ order.order_no }}">{{ order.order_no }}</a><span>{{ order.customer.name or "No customer yet" }}</span></div>
-      <div><b>{{ order.current_step | step }}</b><span class="muted">{{ clock.log.owner_role }}</span></div>
+      <div><a href="/orders/{{ order.order_no }}">{{ order.order_no }}</a><span class="muted">{{ order.customer.name or "No customer yet" }}</span></div>
+      <div><b>{{ to_do[order.current_step] }}</b><span class="muted">{{ order.current_step | step }}{% if manager %}, {{ clock.log.owner_role }}{% endif %}</span></div>
       <div><span class="st {{ clock.tone }}">{{ clock.text }}</span><span class="muted">Due {{ clock.log.due_at | moment }}</span></div>
+      <span class="btn{% if loop.first %} main{% endif %}" aria-hidden="true">{{ "Start here" if loop.first else "Open" }}</span>
       {% if message %}<p class="muted">{{ "Escalated" if manager else "Reminder" }} {{ message.created_at | moment }}: {{ message.text }}</p>{% endif %}
     </li>
-    {% else %}<li class="muted">{{ "No open order is past its time limit." if manager else "Nothing to do now." }}</li>{% endfor %}
+    {% endfor %}
   </ol>
+  {% else %}
+  <div class="calm">{{ icon("done") }}<p><b>{{ "No open order is past its time limit." if manager else "Nothing to do now." }}</b><span class="muted">New orders show up here by themselves.</span></p><a class="btn" href="/">See the order board</a></div>
+  {% endif %}
 </section>
+{% else %}
+<section class="panel"><div class="calm">{{ icon("") }}<p><b>You are only looking around.</b><span class="muted">Each role has its own list of orders here.</span></p><a class="btn main" href="/start?back=/my-work">Choose a role</a></div></section>
 {% endif %}
 {% endblock %}

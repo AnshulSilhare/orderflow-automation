@@ -46,7 +46,7 @@ def client(make, monkeypatch):
             yield session
     monkeypatch.setattr(main, "now", lambda: AT)
     main.app.dependency_overrides[main.get_db] = test_db
-    yield TestClient(main.app)  # without "with", the real database is not touched
+    yield TestClient(main.app, cookies={"role": ""})  # without "with", the real database is not touched
     main.app.dependency_overrides.clear()
 
 

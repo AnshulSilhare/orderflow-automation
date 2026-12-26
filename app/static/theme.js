@@ -30,7 +30,15 @@ document.addEventListener('DOMContentLoaded', () => {
   wide.addEventListener('change', fit);
 
   // A second click on the same button is not sent. The server also checks this, so it is only a comfort.
-  const forms = document.querySelectorAll('.todo form, .reset form');
-  forms.forEach((form) => form.addEventListener('submit', (event) => { if (form.dataset.sent) event.preventDefault(); form.dataset.sent = 'yes'; }));
-  window.addEventListener('pageshow', () => forms.forEach((form) => { delete form.dataset.sent; })); // after the Back button
+  const forms = document.querySelectorAll('.todo form, .reset form, .start');
+  // The pressed button says that the app is working, because an AI answer can take some seconds.
+  forms.forEach((form) => form.addEventListener('submit', (event) => {
+    if (form.dataset.sent) { event.preventDefault(); return; }
+    form.dataset.sent = 'yes';
+    event.submitter?.classList.add('busy');
+  }));
+  window.addEventListener('pageshow', () => forms.forEach((form) => { // after the Back button
+    delete form.dataset.sent;
+    form.querySelector('.busy')?.classList.remove('busy');
+  }));
 });

@@ -1,11 +1,14 @@
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% block title %}{{ order.order_no }}{% endblock %}
+{% block here %}{% if not role %} aria-current="true"{% endif %}{% endblock %}
+{% block here_work %}{% if role %} aria-current="true"{% endif %}{% endblock %}
 
 {% block main %}
 {% set now_clock = clocks[-1] %}
-<header class="head">
+<header class="head order-head">
   <div>
-    <a class="back" href="/">Back to the board</a>
+    <a class="back" href="{{ "/my-work" if role else "/" }}">Back to {{ "My work" if role else "the board" }}</a>
     <h1>{{ order.order_no }}</h1>
     <p>{{ order.customer.name or "No customer yet" }}, {{ order.value | rupees }}, promised for {{ order.promised_date | day }}</p>
   </div>
@@ -13,20 +16,23 @@
 </header>
 
 {% if refused %}<p class="msg bad" role="alert">{{ refused }}</p>{% endif %}
-{% if saved %}<p class="msg" role="status">Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason | sentence }}</p>{% endif %}
+{% if saved %}<div class="msg after" role="status">{{ icon("done") }}<p>Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason | sentence }}</p>{% if role %}<a class="btn" href="/my-work">Go to my next order</a>{% endif %}</div>{% endif %}
 
-<section class="panel figs" id="now" aria-label="Where the order is now">
-  <div><span>{{ "Current step" if is_open else "Status" }}</span><b class="t">{{ order.current_step | step }}</b></div>
-  {% if is_open %}
-  <div><span>Owner</span><b class="t">{{ now_clock.log.owner_role }}</b></div>
-  <div><span>Time limit</span><b class="t"><span class="st {{ now_clock.tone }}">{{ now_clock.text }}</span></b></div>
-  <div><span>Due</span><b class="t">{{ now_clock.log.due_at | moment }}</b></div>
-  {% else %}
-  <div><span>Finished</span><b class="t">{{ now_clock.log.finished_at | moment }}</b></div>
-  {% if order.current_step == "DISPATCHED" %}<div><span>Against the promised date</span><b class="t"><span class="st {{ 'act' if sent_late else 'good' }}">{{ 'Late' if sent_late else 'On time' }}</span></b></div>{% endif %}
-  {% endif %}
-  {% if order.current_step == "BACKORDER_WAIT" %}<div><span>Stock expected</span><b class="t">{{ order.expected_stock_date | day }}</b></div>{% endif %}
-  <div><span>{{ "Total time so far" if is_open else "Total time" }}</span><b class="t">{{ total_hours | hours }}</b></div>
+<section class="panel" id="now" aria-label="Where the order is now">
+  <ol class="track">{% for step, state in track %}<li class="{{ state }}{% if step == "CANCELLED" %} stop{% endif %}"{% if state == "now" %} aria-current="step"{% endif %}><span>{{ step | step }}{% if state == "past" %}<span class="sr"> done</span>{% endif %}</span></li>{% endfor %}</ol>
+  {% for step, state in track if state == "now" %}<p class="step-now" aria-hidden="true">Step {{ track.index((step, state)) + 1 }} of {{ track | length }}: <b>{{ step | step }}</b></p>{% endfor %}
+  <dl class="now">
+    {% if is_open %}
+    <div><dt>Time limit</dt><dd><span class="st {{ now_clock.tone }}">{{ now_clock.text }}</span></dd></div>
+    <div><dt>Due</dt><dd>{{ now_clock.log.due_at | moment }}</dd></div>
+    <div><dt>Owner</dt><dd>{{ now_clock.log.owner_role }}</dd></div>
+    {% else %}
+    <div><dt>Finished</dt><dd>{{ now_clock.log.finished_at | moment }}</dd></div>
+    {% if order.current_step == "DISPATCHED" %}<div><dt>Against the promised date</dt><dd><span class="st {{ 'act' if sent_late else 'good' }}">{{ 'Late' if sent_late else 'On time' }}</span></dd></div>{% endif %}
+    {% endif %}
+    {% if order.current_step == "BACKORDER_WAIT" %}<div><dt>Stock expected</dt><dd>{{ order.expected_stock_date | day }}</dd></div>{% endif %}
+    <div><dt>{{ "Total time so far" if is_open else "Total time" }}</dt><dd>{{ total_hours | hours }}</dd></div>
+  </dl>
 </section>
 
 {% macro start(action="") %}<form method="post" action="/orders/{{ order.order_no }}"><input type="hidden" name="visit" value="{{ now_clock.log.id }}">{% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}{% endmacro %}
@@ -72,10 +78,11 @@
   </section>
 
   <section class="panel todo" id="next">
-    <div class="panel-head"><h2>{% if is_open %}What to do{% else %}Notes{% if show_reason %} and delay reason{% endif %}{% endif %}</h2></div>
+    <div class="panel-head"><h2>{% if is_open %}What to do{% else %}Notes{% if show_reason %} and delay reason{% endif %}{% endif %}</h2>{% if is_open and slugs[now_clock.log.owner_role] %}<a class="small" href="/process/{{ slugs[now_clock.log.owner_role] }}">Show me how</a>{% endif %}</div>
 
     <section class="block" id="notes">
       <h3>{{ "1. Read the notes" if is_open else "Notes" }}</h3>
+      {% if done == "note" %}<p class="did" role="status">{{ icon("done") }}Your note is added.</p>{% endif %}
       <div class="notes">
         {% for note in order.notes | reverse %}
         <article><p>{{ note.text }}</p><p class="small muted">{{ note.author_role }}, {{ step_of[note.step_log_id] | step }}, {{ note.created_at | moment }}</p></article>
@@ -95,7 +102,8 @@
     {% if show_reason %}
     <section class="block" id="reason">
       <h3>{{ "2. Why is it late?" if is_open else "Delay reason" }}</h3>
-      <p class="small muted">For {{ slow.step | step }}. {% if suggestion and suggestion.source == "sample" %}{{ source.sample }}{% else %}It counts only after a person has decided{% endif %}</p>
+      {% if done == "suggest" and suggestion %}<p class="did" role="status">{{ icon("done") }}Here is a suggestion. Is it right?</p>{% elif done == "reason" and suggestion and suggestion.status != "pending" %}<p class="did" role="status">{{ icon("done") }}The reason is saved.</p>{% endif %}
+      {% if suggestion or slow.step != order.current_step %}<p class="small muted">For {{ slow.step | step }}. {% if suggestion and suggestion.source == "sample" %}{{ source.sample }}{% else %}It counts only after a person has decided{% endif %}</p>{% endif %}
       <div class="reason">
         {% macro ask(words) %}<form method="post" action="/orders/{{ order.order_no }}/suggest"><input type="hidden" name="visit" value="{{ slow.id }}"><button class="btn">{{ words }}</button></form>{% endmacro %}
         {% if suggestion and suggestion.source == "sample" %}
@@ -110,12 +118,11 @@
         <p class="small muted">{% if suggestion.source == "ai" %}How sure the AI is: {{ suggestion.confidence }}.{% else %}Found with fixed keywords, without AI.{% endif %} Not decided yet.</p>
         {% if may_decide %}
         <form method="post" action="/orders/{{ order.order_no }}/reason"><input type="hidden" name="visit" value="{{ slow.id }}"><input type="hidden" name="suggestion" value="{{ suggestion.id }}">
-          <button class="btn main" name="action" value="confirm">Confirm</button>
-          <div class="line"><label for="reason-code">Or another reason</label><select id="reason-code" name="reason_code">{% for code, name in reasons.items() if code != suggestion.reason_code %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select><button class="btn" name="action" value="change">Change</button></div></form>
+          <div class="line"><button class="btn main" name="action" value="confirm">Confirm</button><label for="reason-code">Or another reason</label><select id="reason-code" name="reason_code">{% for code, name in reasons.items() if code != suggestion.reason_code %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select><button class="btn" name="action" value="change">Change</button></div></form>
         {{ ask("Read the notes again") }}
         {% endif %}
         {% elif not order.notes %}<p class="muted">Add a note first. The reason is suggested from the notes.</p>
-        {% elif may_decide %}<p>The notes are read and one reason is suggested. You then confirm or change it.</p>{{ ask("Suggest a reason") }}
+        {% elif may_decide %}<p>The app reads the notes and suggests a reason. You decide.</p>{{ ask("Suggest a reason") }}
         {% else %}<p class="muted">No reason yet.</p>{% endif %}
         {% if order.notes and not may_decide and not (suggestion and suggestion.status != "pending") %}<p class="small muted">{{ slow.owner_role }} or {{ manager }} can decide this.</p>{% endif %}
       </div>
@@ -123,16 +130,17 @@
     {% endif %}
 
     {% if is_open %}
-    <section class="block" id="finish">
+    <section class="block{% if may_act %} turn{% endif %}" id="finish">
       <h3>{{ 3 if show_reason else 2 }}. Finish the step: {{ order.current_step | step }}</h3>
       {% if not may_act %}
-      <p>{{ now_clock.log.owner_role }} does this step. {% if role %}You are {{ role }}. {% endif %}To do it, choose {{ now_clock.log.owner_role }} or {{ manager }} as your role at the top.</p>
+      <p>{{ now_clock.log.owner_role }} does this step. {% if role %}You are {{ role }}, so you can only read it.{% else %}You are only looking around.{% endif %}</p>
+      <form method="post" action="/role"><input type="hidden" name="back" value="{{ back }}"><button class="btn" name="role" value="{{ now_clock.log.owner_role }}">Continue as {{ now_clock.log.owner_role }}</button></form>
       {% elif order.current_step == "ORDER_ENTRY" %}
       {{ start("confirm") }}<p>The order needs a customer, at least one item and a promised date.</p><button class="btn main">Confirm the order</button></form>
       {% elif order.current_step == "CREDIT_CHECK" %}
       {{ start("check_credit") }}<p>The rule decides. It adds outstanding, other open orders and this order, and looks at the oldest unpaid bill.</p><button class="btn main">Run the credit check</button></form>
       {% elif order.current_step == "CREDIT_HOLD" %}
-      {{ start() }}<p>{{ clocks[-2].log.result | sentence }}</p>{{ reason("why", "Why you release or reject. It is saved in History.") }}<div class="line"><button class="btn main" name="action" value="release">Release the order</button><button class="btn" name="action" value="reject">Reject and cancel</button></div></form>
+      {{ start() }}<p>{{ clocks[-2].log.result | sentence }}</p>{{ reason("why", "Why you release or reject. It is saved in History.") }}<div class="line"><button class="btn main" name="action" value="release">Release the order</button><button class="btn stop" name="action" value="reject">Reject and cancel</button></div></form>
       {% elif order.current_step == "STOCK_CHECK" %}
       {{ start("check_stock") }}<p>The rule reserves every item, or sends the whole order to backorder if one is short.</p><button class="btn main">Run the stock check</button></form>
       {% elif order.current_step == "BACKORDER_DATE" %}

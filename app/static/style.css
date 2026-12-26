@@ -311,7 +311,31 @@ textarea { width: 100%; padding: 8px 12px; line-height: 20px; resize: vertical; 
 .sop li + li { margin-top: 2px; }
 .sop ::marker { color: var(--muted); }
 .sop b { font-weight: 600; }
-.sop dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; padding: 4px 0; }
+/* The parts below the steps: two columns with a thin line between the rows, so a case and its answer stand side by side */
+.sop strong { font-weight: 600; }
+.sop dt { color: var(--muted); }
+.sop .rows div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: 0 24px; padding: 10px 0; }
+.sop .rows div + div { border-top: 1px solid var(--line); }
+.sop .rows .whole { grid-template-columns: minmax(0, 1fr); }
+.sop .contact div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.contact dt { align-self: center; }
+.contact dd { display: flex; gap: 12px; }
+.contact dd > span:first-child { padding-left: 32px; } /* no icon, for example "Manager and Sales" */
+.contact .ico { margin-top: 1px; color: var(--muted); }
+.contact dd span span { display: block; }
+.limits { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 8px 0; }
+.limits dd { font-size: 18px; font-weight: 600; line-height: 24px; }
+.sop .marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0 4px; padding: 0; list-style: none; }
+.sop .marks li { position: relative; margin: 0; padding: 18px 20px 0 0; border-top: 2px solid var(--line2); }
+.marks li::before { content: ""; position: absolute; top: -7px; left: 0; width: 12px; height: 12px; border: 2px solid var(--mark); border-radius: 50%; background: var(--surface); }
+.marks li { --mark: var(--warn); }
+.marks li + li { --mark: var(--critical); }
+.marks li:last-child::before { background: var(--mark); }
+.marks strong { display: block; color: var(--mark); font-size: 18px; line-height: 24px; }
+.sop .ticks { display: grid; gap: 8px; margin-top: 8px; padding: 0; list-style: none; }
+.sop .ticks li { display: flex; gap: 12px; margin: 0; }
+.ticks .ico { margin-top: 1px; color: var(--muted); }
+.about { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-top: 8px; }
 .part + .part { margin-top: 24px; }
 .shot { display: block; margin: 12px 0; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line2); border-radius: 10px; }
@@ -421,8 +445,11 @@ th:last-child, td:last-child { padding-right: 24px; }
   .jobs .btn { order: 1; min-height: 44px; margin-top: 4px; }
   .calm { padding: 16px; }
   .sop section { padding: 12px 16px; }
-  .sop dl div { grid-template-columns: minmax(0, 1fr); padding: 6px 0; }
-  .sop dt { color: var(--muted); }
+  .sop .rows div { grid-template-columns: minmax(0, 1fr); gap: 4px 0; }
+  .sop .marks { grid-template-columns: minmax(0, 1fr); margin-left: 6px; }
+  .sop .marks li { padding: 0 0 16px 20px; border-top: 0; border-left: 2px solid var(--line2); }
+  .sop .marks li:last-child { padding-bottom: 0; border-color: transparent; }
+  .marks li::before { top: 6px; left: -7px; }
   .work.pairs li { grid-template-columns: minmax(0, 1fr); }
   .chart li { grid-template-columns: minmax(0, 1fr); padding: 10px 16px; }
   .key { padding: 16px 16px 0; }
@@ -485,5 +512,21 @@ th:last-child, td:last-child { padding-right: 24px; }
   .sop .clicks { gap: 4px; }
   .sop .clicks li { grid-template-columns: 20px minmax(0, 1fr); gap: 8px; }
   .clicks li::before { width: 20px; height: 20px; border: 1.5px solid var(--accent); background: none; color: var(--accent); font-size: 12px; line-height: 17px; } /* a ring, because printers leave out backgrounds */
-  .sop dl div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 10px; padding: 0; }
+  .sop .rows div { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 0 10px; padding: 0; }
+  .sop .rows div + div { border: 0; }
+  .sop .rows .whole { grid-template-columns: minmax(0, 1fr); }
+  .sop .contact div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .sop .contact .ico, .sop .ticks .ico { display: none; }
+  .contact dt { align-self: start; }
+  .contact dd > span:first-child { padding: 0; }
+  .contact dd span span { display: inline; }
+  .contact dd strong::after { content: ". "; }
+  .limits, .about { gap: 0 20px; margin: 0; }
+  .limits dd { font-size: 12px; line-height: 16px; }
+  .sop .marks { display: block; margin: 0; }
+  .sop .marks li { padding: 0; border: 0; }
+  .marks li::before { display: none; }
+  .marks strong { display: inline; font-size: 12px; line-height: 16px; }
+  .marks strong::after { content: ": "; }
+  .sop .ticks { gap: 0; margin: 0; }
 }

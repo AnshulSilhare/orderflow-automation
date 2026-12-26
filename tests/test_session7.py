@@ -42,7 +42,7 @@ def every_text(one):
     """All sentences of one SOP."""
     steps = [text for part in one["parts"] for text in (part["title"], *(text for text, _ in part["steps"]))]
     return [one["purpose"], *one["when"], *steps, *one["rules"], *sop.HELP, *(text for row in one["wrong"] for text in row), *one["recorded"],
-            *sop.RECORDED_FOR_ALL, *sop.time_rules(one["role"])]
+            *sop.RECORDED_FOR_ALL, *sop.time_rules(one["role"]), *(text for mark in sop.time_marks(one["role"]) for text in mark)]
 
 
 def limits(db):
@@ -120,8 +120,8 @@ def test_a_changed_limit_or_owner_shows_on_the_map_and_in_the_sop(client, db):
     row.limit_hours, row.owner_role = 6, "Transport"
     db.commit()
     assert "<b>Picking</b><span class=\"muted\">Transport, 6 h limit</span>" in client.get("/process").text
-    assert "Picking: 6 working hours." in words(client.get("/process/transport").text)
-    assert "Picking: " not in words(client.get("/process/warehouse").text).split("4. Time limit")[1].split("5. If")[0]
+    assert "Picking 6 working hours" in words(client.get("/process/transport").text)
+    assert "Picking" not in words(client.get("/process/warehouse").text).split("4. Time limit")[1].split("5. If")[0]
 
 
 # The SOPs
@@ -148,8 +148,17 @@ def test_each_sop_has_the_seven_parts_in_order(client, slug):
 def test_each_sop_gives_the_time_limits_of_the_app(client, slug):
     role, said = sop.SOPS[slug]["role"], words(client.get(f"/process/{slug}").text).split("4. Time limit")[1].split("5. If")[0]
     for name, owner, hours in STEPS.values():
-        assert (f"{name}: {f'{hours} working hours' if hours else 'until 18:30 on the expected date'}." in said) == (owner == role)
+        assert (f"{name} {f'{hours} working hours' if hours else 'Until 18:30 on the expected date'}" in said) == (owner == role)
     assert "200%" in said and (role == MANAGER or ("75%" in said and "100%" in said))
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_the_two_columns_lose_no_words(client, slug):
+    """The case and its answer stand in two columns. Only the colon between them is gone."""
+    one, said = sop.SOPS[slug], words(client.get(f"/process/{slug}").text).lower()
+    for text in [*one["rules"], *sop.HELP, *sop.time_rules(one["role"]), *one["recorded"], *sop.RECORDED_FOR_ALL, *(" ".join(row) for row in [*one["wrong"], *sop.time_marks(one["role"])])]:
+        plain = " ".join(text.replace("*", "").replace(": ", " ", 1).lower().split())
+        assert re.sub(r"\s+([.,?])", r"\1", plain) in re.sub(r"\s+([.,?])", r"\1", said), text
 
 
 @pytest.fixture

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "icons.html" as icons %}
 {% block title %}SOP {{ sop.role }}{% endblock %}
 {% block here %}{% endblock %}
 {% block here_sop %} aria-current="true"{% endblock %}
@@ -29,12 +30,17 @@
       <ol class="clicks">{% for text, _ in part.steps %}<li><span>{{ text | marked }}</span></li>{% endfor %}</ol>
     </div>
     {% endfor %}</div>
-    <h3>Good to know</h3>{{ points(sop.rules + help) }}
+    <h3>Good to know</h3>
+    <dl class="rows">{% for row in sop.rules + help %}{% set when, what = row | halves %}<div{% if not when %} class="whole"{% endif %}>{% if when %}<dt>{{ when | marked }}</dt>{% endif %}<dd>{{ what | marked }}</dd></div>{% endfor %}</dl>
   </section>
-  <section><h2>4. Time limit</h2><ul>{% for step, limit in limits %}<li>{{ step }}: {{ limit }}.</li>{% endfor %}{% for row in time_rules %}<li>{{ row | marked }}</li>{% endfor %}</ul></section>
+  <section><h2>4. Time limit</h2>
+    {% if limits %}<dl class="limits">{% for step, limit in limits %}<div><dt>{{ step }}</dt><dd>{{ limit | capitalize }}</dd></div>{% endfor %}</dl>{% endif %}
+    {% for row in time_rules %}<p>{{ row | marked }}</p>{% endfor %}
+    {% if time_marks %}<ol class="marks">{% for part, what in time_marks %}<li><strong>{{ part }}</strong><span>{{ what | marked }}</span></li>{% endfor %}</ol>{% endif %}
+  </section>
   <section><h2>5. If something is wrong, who to contact</h2>
-    <dl>{% for problem, who, how in sop.wrong %}<div><dt>{{ problem | marked }}</dt><dd><b>{{ who }}</b>. {{ how | marked }}</dd></div>{% endfor %}</dl></section>
-  <section><h2>6. What gets recorded</h2>{{ points(sop.recorded + recorded) }}</section>
-  <section><h2>7. Version, date, owner</h2><p>Version {{ version }}, {{ date }}. Owner of this SOP: {{ kept_by }}.</p></section>
+    <dl class="rows contact">{% for problem, who, how in sop.wrong %}<div><dt>{{ problem | marked }}</dt><dd>{% if who in icons.shapes %}{{ icons.icon(who) }}{% endif %}<span><strong>{{ who }}</strong>{% if how %}<span>{{ how | marked }}</span>{% endif %}</span></dd></div>{% endfor %}</dl></section>
+  <section><h2>6. What gets recorded</h2><ul class="ticks">{% for row in sop.recorded + recorded %}<li>{{ icons.icon("done") }}<span>{{ row | marked }}</span></li>{% endfor %}</ul></section>
+  <section><h2>7. Version, date, owner</h2><dl class="about"><div><dt>Version</dt><dd>{{ version }}</dd></div><div><dt>Date</dt><dd>{{ date }}</dd></div><div><dt>Owner of this SOP</dt><dd>{{ kept_by }}</dd></div></dl></section>
 </article>
 {% endblock %}

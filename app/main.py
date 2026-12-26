@@ -141,6 +141,7 @@ pages.env.filters.update(
     moment=moment,
     step=lambda code: NAMES.get(code, code),
     marked=lambda text: Markup(re.sub(r"\*(.+?)\*", r"<b>\1</b>", str(escape(text)))),  # *words of the app* in an SOP
+    halves=sop.halves,
     sentence=lambda text: text if text.endswith((".", "!", "?", "।")) else f"{text}.",
 )
 
@@ -242,7 +243,7 @@ def show_sop(request: Request, slug: str, db=Depends(one_moment)):
     one = sop.SOPS[slug]
     return pages.TemplateResponse(request, "sop.html", {
         "sop": one, "roles_sop": [(other, row["role"]) for other, row in sop.SOPS.items()], "limits": sop.steps_of(one["role"], step_limits(db)),
-        "time_rules": sop.time_rules(one["role"]), "recorded": sop.RECORDED_FOR_ALL, "help": sop.HELP, "version": sop.VERSION, "date": sop.DATE, "kept_by": sop.KEPT_BY})
+        "time_rules": sop.time_rules(one["role"]), "time_marks": sop.time_marks(one["role"]), "recorded": sop.RECORDED_FOR_ALL, "help": sop.HELP, "version": sop.VERSION, "date": sop.DATE, "kept_by": sop.KEPT_BY})
 
 
 @app.post("/jobs/check", dependencies=[Depends(job_only)])

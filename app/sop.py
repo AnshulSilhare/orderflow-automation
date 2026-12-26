@@ -146,7 +146,7 @@ SOPS = {
         ],
         "rules": ["Only if the step is late: under *Why is it late?* press *Suggest a reason*. If it is right, press *Confirm*.",
                   "The date must be a working day, Monday to Saturday, and not over yet.",
-                  "Enough stock: all items are reserved and the order goes to Picking. Still short: do Task A again."],
+                  "Enough stock: all items are reserved and the order goes to Picking.", "Still short: do Task A again."],
         "wrong": [("The supplier gives no date", MANAGER, "Add a note."),
                   ("The stock does not come on the date", "Manager and Sales", "Add a note. The date cannot be changed while the order waits."), NO_TIME, RED],
         "recorded": ["The expected date. What was received, and if all items were reserved."],
@@ -197,13 +197,25 @@ def steps_of(role, limits) -> list:
             for step in NAMES if (row := limits.get(step)) and row.owner_role == role]
 
 
+def halves(text) -> tuple[str, str]:
+    """"Reject: the order is cancelled." is shown in two columns: ("Reject", "The order is cancelled."). Without a colon the first one is empty."""
+    when, colon, what = text.partition(": ")
+    return (when, what[0].upper() + what[1:]) if colon else ("", text)
+
+
+def time_marks(role) -> list[tuple[str, str]]:
+    """What happens when a part of the time limit is used, for the line in the SOP."""
+    if role == MANAGER:
+        return []
+    return [(f"{REMIND_AT:.0%} of the time used", "You get one *Reminder* in *My work*."), (f"{ESCALATE_AT:.0%}", "The step is late and the Manager is told."),
+            (f"{TOP_AT:.0%}", "The order is in red at the top of the *Order board*.")]
+
+
 def time_rules(role) -> list[str]:
     if role == MANAGER:
         return ["The Manager has no own time limit. The late step keeps counting until it is finished.",
                 f"At {TOP_AT:.0%} of its limit the order is also in red at the top of the *Order board*."]
-    return ["Only Monday to Saturday, 9:30 to 18:30, is counted.",
-            f"{REMIND_AT:.0%} of the time used: you get one *Reminder* in *My work*. {ESCALATE_AT:.0%}: the step is late and the Manager is told. "
-            f"{TOP_AT:.0%}: the order is in red at the top of the *Order board*."]
+    return ["Only Monday to Saturday, 9:30 to 18:30, is counted."]
 
 
 # For the page with the maps

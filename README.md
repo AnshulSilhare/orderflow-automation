@@ -67,13 +67,13 @@ flowchart LR
 - [x] Rules for credit check, stock check and backorder
 - [x] Time limit for each step, with a reminder and then escalation
 - [ ] AI agent that reads order notes and suggests a delay reason
-- [ ] A person confirms or corrects every AI suggestion, and the change is logged
+- [x] A person confirms or corrects every AI suggestion, and the change is logged
 - [ ] Dashboard: average time by step, late orders, top delay reasons
 - [ ] User guide and SOP for each role
 
 ## Design rules
 1. Rules decide the flow. AI only reads notes and suggests a reason.
-2. No AI suggestion is saved until a person confirms it.
+2. An AI suggestion stays "pending" and counts in no report until a person confirms or changes it.
 3. Every status change records who did it and when.
 
 ## How the rules work
@@ -85,13 +85,15 @@ flowchart LR
 - **Time limits:** only working hours count, Monday to Saturday, 9:30 to 18:30. At 75% of the limit the owner gets one reminder. At 100% the Manager is told once. At 200% the order is shown in red at the top of the board. Messages are inside the app, there are no emails.
 - **My work:** the open steps of the chosen role, most urgent first. The Manager sees every late order. When a step is finished, its messages are no longer shown there.
 - **When the time is checked:** each time the board or My work opens, and by GitHub Actions 4 times a day from Monday to Saturday. The database marks a step only once, so a second check sends nothing. If the check fails, the pages still open and say so.
+- **Delay reason:** the owner of the step or the Manager asks for a suggestion. Gemini reads the notes, the step and the hours late. No order number, customer or amount is added. The reason must be on a fixed list and its evidence must be words from a note, otherwise it is rejected or marked unclear. The suggestion is "pending" until a person confirms or changes it. It never moves an order.
+- **Without AI:** if there is no key, an error, or more than 30 calls in an hour, fixed keywords are used and the page says "Rule suggestion".
 - **Cancel:** Sales or the Manager, with a reason, at any step before dispatch. Reserved stock is released.
 - **Roles:** only the owner of a step or the Manager can act. Anyone can pick a role in this demo, a real version needs logins.
 - **Double click:** each button works once, for one visit to one step.
 - **Demo data:** the 60 orders go back to the start on the first visit of each new day (India time). The Manager can also do it with *Reset demo data*. If two people ask at the same moment, it happens once.
 
 ## Stack
-Python, FastAPI, PostgreSQL on Neon (SQLite on your own computer), hosted on Render. Planned: Gemini API.
+Python, FastAPI, PostgreSQL on Neon (SQLite on your own computer), hosted on Render. Gemini API for the delay reason.
 
 ## Run it on your computer
 Needs Python 3.11 or newer.
@@ -120,10 +122,22 @@ To run the checks, run `python -m pytest`. They use SQLite. To use Postgres, set
 
    To try it, open Actions, *Time limit check*, *Run workflow*. GitHub starts timed jobs only from `main`, sometimes some minutes late, and stops them after 60 days without a change in the repository.
 
-The first start makes the tables and the dummy data. `.python-version` tells Render to use Python 3.13. Both free plans go to sleep, so the first page after a quiet time is slow. `/health` does not use the database, so Neon can sleep.
+The first start makes the tables and the dummy data. `.python-version` tells Render to use Python 3.13. For AI suggestions, type `GEMINI_API_KEY` and `GEMINI_MODEL` in Render too. On the free plan Google may use the text to improve its products, so use dummy data only.
+
+Both free plans go to sleep, so the first page after a quiet time is slow. `/health` does not use the database, so Neon can sleep.
 
 ## How it will be tested
 Dummy orders with known delays and known reasons. Results to be reported here: late orders caught, correct AI suggestions, and end-to-end test cases passed.
+
+### Delay reasons, 40 test notes
+The notes in `tests/orderflow_notes.csv` were made with AI help, and I checked every label. They are only for this test and are not in the prompt or the keywords, which were written first.
+
+| Method | Right |
+|---|---|
+| Fixed keywords | 23 of 40 |
+| Gemini | not run yet |
+
+To repeat it: `python tests/check_notes.py`. The AI part needs `GEMINI_API_KEY` and `GEMINI_MODEL`.
 
 ## Author
 **Anshul Silhare** - PGDM Research & Business Analytics, WeSchool Mumbai

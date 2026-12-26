@@ -58,7 +58,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .back { display: inline-block; padding: 4px 0; font-size: 14px; }
 
 /* Buttons, fields and messages */
-.btn, select, input { min-height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+.btn, select, input, textarea { min-height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
 .btn { font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms var(--ease); }
 .btn:hover { background: var(--sunk); }
 .btn.main { border-color: var(--accent); background: var(--accent); color: var(--surface); }
@@ -169,6 +169,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .notes { display: grid; gap: 16px; }
 .notes article + article { padding-top: 16px; border-top: 1px solid var(--line); }
 .notes article p { overflow-wrap: anywhere; }
+.notes form, .reason, .reason form { display: grid; gap: 8px; justify-items: start; }
+.notes form { padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+textarea { width: 100%; padding: 8px 12px; line-height: 20px; resize: vertical; }
+.reason { gap: 12px; }
+.reason p { overflow-wrap: anywhere; }
+.reason p > .muted, .reason b { display: block; }
+.reason b { font-size: 16px; font-weight: 600; }
 .facts { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; font-size: 14px; line-height: 20px; }
 .facts dt { color: var(--muted); }
 .facts dd { font-weight: 500; }

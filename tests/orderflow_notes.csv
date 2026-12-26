@@ -1,0 +1,41 @@
+﻿note,reason
+"cheque bounced last week, waiting for new one",PAYMENT_OVERDUE
+same issue as last time,UNCLEAR
+"steel bottle out of stock at our godown, asked factory",STOCK_SHORT
+"same order entered twice, confirm which one to keep",ORDER_ERROR
+"system shows 50 but physically only 8 found, reorder done",STOCK_SHORT
+"only 12 pcs available, order is for 30",STOCK_SHORT
+"buyer wants all 3 orders together, so holding this one",CUSTOMER_REQUEST
+"too many orders today, this one is in queue",PICKING_BACKLOG
+"2 bills pending since 40 days, salesman following up",PAYMENT_OVERDUE
+"maal khatam, next lot thursday ko aayega",STOCK_SHORT
+"mail sent to manager, no reply yet",UNCLEAR
+"limit cross ho rahi hai is order se, approval chahiye",CREDIT_LIMIT
+"customer shop closed for wedding, deliver after 5th",CUSTOMER_REQUEST
+"factory se delivery late hai, tab tak wait karna padega",STOCK_SHORT
+"payment ok, stock ok, checking why it is stuck",UNCLEAR
+"item code missing in line 2, dont know which size",ORDER_ERROR
+"stock hai but abhi tak kisi ne pick nahi kiya, sab busy",PICKING_BACKLOG
+they asked to send only after month end,CUSTOMER_REQUEST
+"maal ready pada hai, gadi ka intezar",VEHICLE_NOT_AVAILABLE
+truck breakdown on the way to godown,VEHICLE_NOT_AVAILABLE
+"address galat hai, pincode doesnt match city",ORDER_ERROR
+kal dekhte hai,UNCLEAR
+"party ne bola kal paisa transfer karega, 3 din se yahi bol raha hai",PAYMENT_OVERDUE
+"driver not reachable since morning, looking for other tempo",VEHICLE_NOT_AVAILABLE
+on hold,UNCLEAR
+payment recieved but item not in stock,STOCK_SHORT
+"2 orders already running for this party, with this one total goes above limit",CREDIT_LIMIT
+Order value is more than what is left in his limit. Asked accounts to increase it,CREDIT_LIMIT
+"spoke to Sales, will update",UNCLEAR
+"qty typed 500 insted of 50, sales to correct",ORDER_ERROR
+"party ne bola abhi mat bhejo, godown full hai unka",CUSTOMER_REQUEST
+customer called 2 times asking for status,UNCLEAR
+"picking half done, balance tomorrow morning due to load",PICKING_BACKLOG
+accounts said no dispatch till old invoice is paid,PAYMENT_OVERDUE
+"order still pending, please do the needful",UNCLEAR
+october ka bill abhi tak clear nahi hua,PAYMENT_OVERDUE
+"stock ready hai but credit limit full, system not allowing",CREDIT_LIMIT
+"packing done, transporter gave tomorrow slot only",VEHICLE_NOT_AVAILABLE
+"material packed but purana hisab clear nahi, hold by accounts",PAYMENT_OVERDUE
+"2 log chutti pe hai, picking slow chal raha hai",PICKING_BACKLOG

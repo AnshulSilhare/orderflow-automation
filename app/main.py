@@ -1,6 +1,7 @@
 """Starts the app and serves the pages: the order board, My work and one order.
 
-Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py.
+Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py,
+notes and delay reasons in suggestions.py.
 """
 import hmac
 import logging
@@ -18,12 +19,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.ai_reason import REASONS
 from app.database import Session, is_postgres
 from app.demo import new_day, reset_now, set_up
 from app.models import DemoState, Order, OrderLine, StepLimit
 from app.moves import MAX_REASON, Refused, act, may_act, may_cancel
 from app.reminders import messages, run_check
 from app.rules import open_order_value, rupees, shortages
+from app.suggestions import MAX_NOTE, SOURCE, add_note, latest, make_suggestion, review, slow_step
 from app.timing import Clock, day_text, first_open_day, hours_text, moment, now
 from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
 
@@ -202,13 +205,37 @@ def choose_role(form=Depends(sent_form)):
 
 @app.post("/orders/{order_no}")
 def do_action(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
+    return try_it(request, order_no, db, "?saved=1", lambda: act(db, order_no, visit_number(form), form.get("action", ""), chosen_role(request), form, now()))
+
+
+@app.post("/orders/{order_no}/note")
+def write_note(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
+    return try_it(request, order_no, db, "#notes", lambda: add_note(db, order_no, visit_number(form), chosen_role(request), form, now()))
+
+
+@app.post("/orders/{order_no}/suggest")
+def suggest_reason(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
+    return try_it(request, order_no, db, "#reason", lambda: make_suggestion(db, order_no, visit_number(form), chosen_role(request), now()))
+
+
+@app.post("/orders/{order_no}/reason")
+def decide_reason(request: Request, order_no: str = Depends(asked_order), form=Depends(sent_form), db=Depends(get_db)):
+    return try_it(request, order_no, db, "#reason", lambda: review(db, order_no, visit_number(form), chosen_role(request), form, now()))
+
+
+def visit_number(form) -> int:
     visit = form.get("visit", "")
+    return int(visit) if visit.isascii() and visit.isdigit() and len(visit) < 10 else 0
+
+
+def try_it(request, order_no, db, then, job):
+    """Does the job and returns to the order. If it is refused, the order page says why."""
     try:
-        act(db, order_no, int(visit) if visit.isascii() and visit.isdigit() and len(visit) < 10 else 0, form.get("action", ""), chosen_role(request), form, now())
+        job()
     except Refused as refused:
         db.rollback()
         return order_page(request, order_no, db=db, refused=refused)
-    return RedirectResponse(f"/orders/{order_no}?saved=1", status_code=303)
+    return RedirectResponse(f"/orders/{order_no}{then}", status_code=303)
 
 
 @app.get("/orders/{order_no}")
@@ -224,6 +251,7 @@ def order_page(request, order_no, db, refused=None, saved=False):
         return pages.TemplateResponse(request, "missing.html", {"order_no": order_no}, status_code=404)
     at = now()
     clocks = [Clock(log, at) for log in order.steps]
+    slow = slow_step(order, at)
     limits = {row.step: row for row in db.scalars(select(StepLimit))}
     return pages.TemplateResponse(request, "order.html", {
         "at": at, "order": order, "clocks": clocks, "is_open": order.current_step in STEPS,
@@ -232,7 +260,8 @@ def order_page(request, order_no, db, refused=None, saved=False):
         "sent_late": order.current_step == DISPATCHED and dispatched_late(order),
         "step_of": {log.id: log.step for log in order.steps},
         "may_act": may_act(chosen_role(request), clocks[-1].log), "may_cancel": may_cancel(chosen_role(request)), "manager": MANAGER,
-        "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved and order.history[-1].old else None,
+        "slow": slow, "suggestion": latest(db, slow), "may_decide": may_act(chosen_role(request), slow), "reasons": {code: name for code, (name, _) in REASONS.items()},
+        "source": SOURCE, "max_note": MAX_NOTE, "max_reason": MAX_REASON, "refused": refused, "saved": order.history[-1] if saved and order.history[-1].old else None,
         "first_day": first_open_day(at),
         "short": shortages(order) if order.current_step == "BACKORDER_WAIT" else [],
         "open_value": open_order_value(db, order) if order.customer else 0,

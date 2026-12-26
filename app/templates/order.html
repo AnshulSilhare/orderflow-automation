@@ -95,12 +95,42 @@
   </div>
 
   <div>
-    <section class="panel">
+    <section class="panel" id="notes">
       <div class="panel-head"><h2>Notes</h2></div>
       <div class="panel-body notes">
         {% for note in order.notes | reverse %}
         <article><p>{{ note.text }}</p><p class="small muted">{{ note.author_role }}, {{ step_of[note.step_log_id] | step }}, {{ note.created_at | moment }}</p></article>
         {% else %}<p class="muted">No notes on this order.</p>{% endfor %}
+        {% if is_open and role %}
+        <form method="post" action="/orders/{{ order.order_no }}/note"><input type="hidden" name="visit" value="{{ now_clock.log.id }}">
+          <label for="note">New note as {{ role }}</label><textarea id="note" name="text" rows="2" required maxlength="{{ max_note }}" aria-describedby="note-help"></textarea>
+          <p class="small muted" id="note-help">Dummy data only. Notes can be sent to Google Gemini and everyone with this demo can read them.</p>
+          <button class="btn">Add note</button></form>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel" id="reason">
+      <div class="panel-head"><div><h2>Delay reason</h2><p class="small muted">For {{ slow.step | step }}. It counts only after a person has decided</p></div></div>
+      <div class="panel-body reason">
+        {% macro ask(words) %}<form method="post" action="/orders/{{ order.order_no }}/suggest"><input type="hidden" name="visit" value="{{ slow.id }}"><button class="btn">{{ words }}</button></form>{% endmacro %}
+        {% if suggestion and suggestion.status != "pending" %}
+        <p><b>{{ reasons[suggestion.final_reason] }}</b></p>
+        <p class="small muted">{{ suggestion.status | capitalize }} by {{ suggestion.reviewed_by }}, {{ suggestion.reviewed_at | moment }}. {{ source[suggestion.source] }}: {{ reasons[suggestion.reason_code] }}</p>
+        {% elif suggestion %}
+        <p><span class="muted">{{ source[suggestion.source] }}</span><b>{{ reasons[suggestion.reason_code] }}</b></p>
+        {% if suggestion.evidence %}<p>Words in the notes: <q>{{ suggestion.evidence }}</q></p>{% else %}<p>The notes do not clearly say why.</p>{% endif %}
+        <p class="small muted">{% if suggestion.source == "ai" %}How sure the AI is: {{ suggestion.confidence }}.{% else %}Found with fixed keywords, without AI.{% endif %} Not decided yet.</p>
+        {% if may_decide %}
+        <form method="post" action="/orders/{{ order.order_no }}/reason"><input type="hidden" name="visit" value="{{ slow.id }}"><input type="hidden" name="suggestion" value="{{ suggestion.id }}">
+          <button class="btn main" name="action" value="confirm">Confirm</button>
+          <div class="line"><label for="reason-code">Or another reason</label><select id="reason-code" name="reason_code">{% for code, name in reasons.items() if code != suggestion.reason_code %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select><button class="btn" name="action" value="change">Change</button></div></form>
+        {{ ask("Read the notes again") }}
+        {% endif %}
+        {% elif not order.notes %}<p class="muted">Add a note first. The reason is suggested from the notes.</p>
+        {% elif may_decide %}<p>The notes are read and one reason is suggested. You then confirm or change it.</p>{{ ask("Suggest a reason") }}
+        {% else %}<p class="muted">No reason yet.</p>{% endif %}
+        {% if order.notes and not may_decide and not (suggestion and suggestion.status != "pending") %}<p class="small muted">{{ slow.owner_role }} or {{ manager }} can decide this.</p>{% endif %}
       </div>
     </section>
 

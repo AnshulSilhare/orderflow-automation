@@ -165,7 +165,15 @@ def test_my_work_shows_the_open_steps_of_the_role_most_urgent_first(client, db, 
     mine = {n: c for n, c in clocks.items() if (c.late if role == MANAGER else c.log.owner_role == role)}
     client.cookies.set("role", role)
     shown = numbers(client.get("/my-work").text)
-    assert shown == sorted(mine, key=lambda n: -mine[n].share) and shown
+    assert shown == sorted(mine, key=lambda n: (-mine[n].share, n)) and shown
+
+
+def test_equally_urgent_orders_keep_their_places(client, db):
+    """SO-1049 and SO-1055 have both used 2.25 times their limit. The database may return them in any order."""
+    pairs = [(o, Clock(o.steps[-1], AT)) for o in db.scalars(select(Order).where(Order.order_no.in_(["SO-1049", "SO-1055"])))]
+    assert pairs[0][1].share == pairs[1][1].share
+    for some_order in (pairs, pairs[::-1]):
+        assert [o.order_no for o, _ in sorted(some_order, key=main.most_urgent_first)] == ["SO-1049", "SO-1055"]
 
 
 def test_my_work_without_a_role(client):

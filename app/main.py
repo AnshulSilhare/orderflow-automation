@@ -124,6 +124,12 @@ pages.env.filters.update(
 )
 
 
+def most_urgent_first(pair):
+    """For sorting. Two orders that are equally urgent stay in the order of their numbers, because the database gives no fixed order."""
+    order, clock = pair
+    return -clock.share, order.order_no
+
+
 def dispatched_late(order: Order) -> bool:
     return order.steps[-1].finished_at.date() > order.promised_date
 
@@ -136,7 +142,7 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
     orders = db.scalars(select(Order).options(joinedload(Order.customer), selectinload(Order.steps))).all()
 
     open_orders = [(o, Clock(o.steps[-1], at)) for o in orders if o.current_step in STEPS]
-    open_orders.sort(key=lambda pair: -pair[1].share)  # most urgent first
+    open_orders.sort(key=most_urgent_first)
     shown = [(o, c) for o, c in open_orders if (not owner or c.log.owner_role == owner) and (c.late or not late)]
 
     limits = {row.step: row for row in db.scalars(select(StepLimit))}
@@ -164,7 +170,7 @@ def my_work(request: Request, db=Depends(checked_moment)):
     at, role = now(), chosen_role(request)
     orders = db.scalars(select(Order).where(Order.current_step.in_(STEPS)).options(joinedload(Order.customer), selectinload(Order.steps))).all()
     mine = [(o, c) for o in orders if (c := Clock(o.steps[-1], at)) and (c.late if role == MANAGER else c.log.owner_role == role)]
-    mine.sort(key=lambda pair: -pair[1].share)
+    mine.sort(key=most_urgent_first)
     told = messages(db, [c.log for _, c in mine], role)
     return pages.TemplateResponse(request, "my_work.html", {
         "at": at, "work": [(o, c, told.get(o.id)) for o, c in mine], "late": sum(c.late for _, c in mine), "manager": role == MANAGER})

@@ -66,7 +66,7 @@ flowchart LR
 - [x] Order board showing the current step, owner and time left
 - [x] Rules for credit check, stock check and backorder
 - [x] Time limit for each step, with a reminder and then escalation
-- [ ] AI agent that reads order notes and suggests a delay reason
+- [x] AI agent that reads order notes and suggests a delay reason
 - [x] A person confirms or corrects every AI suggestion, and the change is logged
 - [ ] Dashboard: average time by step, late orders, top delay reasons
 - [ ] User guide and SOP for each role
@@ -135,7 +135,9 @@ The notes in `tests/orderflow_notes.csv` were made with AI help, and I checked e
 | Method | Right |
 |---|---|
 | Fixed keywords | 23 of 40 |
-| Gemini | not run yet |
+| Gemini (`gemini-3.5-flash-lite`) | 34 of 40 |
+
+One run on 26 December 2026. Of the 6 that were not right, 2 were wrong answers and 4 got no answer because Gemini was busy (error 503). In the app the keywords step in when that happens. These are made-up notes, so this is not a business result.
 
 To repeat it: `python tests/check_notes.py`. The AI part needs `GEMINI_API_KEY` and `GEMINI_MODEL`.
 

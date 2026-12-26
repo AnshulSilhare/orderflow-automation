@@ -11,6 +11,11 @@ from app.workflow import MANAGER, NAMES
 REMINDER, ESCALATION = "REMINDER", "ESCALATION"
 
 
+def percent(share: float) -> int:
+    """Rounded down, so it never says 100% too early. The inner round removes the tiny error in numbers like 0.76, which is stored as 0.7599999..."""
+    return int(round(share * 100, 6))
+
+
 def run_check(db, at) -> dict:
     """Looks at every open step and sends the messages that are due. Everything is saved together, or nothing."""
     db.execute(select(DemoState.id).with_for_update(read=True))  # like a move: a reset of the demo data waits for this
@@ -20,7 +25,7 @@ def run_check(db, at) -> dict:
     for log in logs:
         used, step, due = Clock(log, at).share, NAMES[log.step], moment(log.due_at)
         if used >= REMIND_AT:
-            text = f"{step} was due {due}. The time limit is over." if used >= ESCALATE_AT else f"{step} is due {due}. {int(used * 100)}% of the time is used."
+            text = f"{step} was due {due}. The time limit is over." if used >= ESCALATE_AT else f"{step} is due {due}. {percent(used)}% of the time is used."
             reminders += send_once(db, log, StepLog.reminded_at, REMINDER, log.owner_role, text, at)
         if used >= ESCALATE_AT:
             escalations += send_once(db, log, StepLog.escalated_at, ESCALATION, MANAGER, f"{step} was due {due}. {log.owner_role} has not finished it.", at)

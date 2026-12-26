@@ -241,6 +241,61 @@ def test_unsafe_names_are_shown_safely_on_my_work(client, db):
     assert "<script>alert(1)" not in page and "&lt;script&gt;alert(1)" in page
 
 
+# Problem 40 of the Session 4 review
+def test_the_reminder_shows_the_exact_percentage(db, one):  # 40 a
+    """Computers store 0.76 * 3 / 3 as a little less than 0.76, so cutting it off gave 75%."""
+    wrong = []
+    for limit in range(1, 61):
+        for percent in range(75, 100):
+            if limit * 36 * percent % 1 == 0:
+                one.reminded_at, one.due_at = None, add_hours(one.started_at, limit)
+                clock = Clock(one, add_hours(one.started_at, limit * percent / 100))
+                if reminders.percent(clock.share) != percent:
+                    wrong.append((limit, percent))
+    assert not wrong
+    assert reminders.percent(0.9999) == 99, "never 100% before the limit"
+
+
+def test_the_percentage_in_the_message(db, one):  # 40 a
+    one.due_at = add_hours(one.started_at, 3)
+    db.commit()
+    run_check(db, add_hours(one.started_at, 3 * 0.76))
+    assert "76% of the time is used" in db.scalar(select(Notification.text))
+
+
+@pytest.mark.parametrize("seconds, words", [(-20, "under 1 min left"), (0, "due now"), (20, "under 1 min late"), (60, "1 min late")])
+def test_exactly_at_the_limit_it_is_due_now(client, db, seconds, words):  # 40 b
+    log = get(db, "SO-1054").steps[-1]
+    log.started_at, log.due_at = add_hours(AT, -8 - seconds / 3600), add_hours(AT, -seconds / 3600)
+    db.commit()
+    client.cookies.set("role", "Warehouse")
+    for page in (client.get("/my-work").text, client.get("/orders/SO-1054").text, client.get("/?owner=Warehouse").text):
+        assert f">{words}</span>" in page
+        assert seconds or "under 1 min late" not in page
+
+
+def test_a_step_due_at_closing_time_is_due_now_all_night(db, one):  # 40 b
+    one.due_at = datetime(2026, 12, 28, 18, 30)
+    assert {Clock(one, at).text for at in (one.due_at, datetime(2026, 12, 28, 23, 0), datetime(2026, 12, 29, 9, 30))} == {"due now"}
+
+
+def test_the_sentence_on_my_work_fits_the_number_of_orders(client, db):  # 40 c
+    def sentence(role):
+        client.cookies.set("role", role)
+        page = client.get("/my-work").text
+        return " ".join(re.search(r"<h1>My work</h1>\s*<p>(.*?)</p>", page, re.S)[1].split())
+    assert sentence("Transport") == "Transport: 2 open steps, 1 past the time limit. The most urgent is first."
+    do(db, "SO-1051", "cancel")
+    assert sentence("Transport") == "Transport: 1 open step, 1 past the time limit."
+    do(db, "SO-1049", "cancel")
+    assert sentence("Transport") == "Transport has no open steps."
+    for number in ("SO-1048", "SO-1050", "SO-1052"):
+        do(db, number, "cancel")
+    assert sentence(MANAGER) == "1 open order is past the time limit."
+    do(db, "SO-1055", "cancel")
+    assert sentence(MANAGER) == "No open order is past the time limit."
+
+
 # The timed check
 @pytest.mark.parametrize("setting", [None, "", "  ", TOKEN])
 @pytest.mark.parametrize("header", [None, "", "Bearer", "Bearer ", "Bearer wrong", TOKEN, f"Basic {TOKEN}", f"Bearer {TOKEN}x", "Bearer \u00e9".encode("latin-1")])

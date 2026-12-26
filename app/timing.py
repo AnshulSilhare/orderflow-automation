@@ -120,4 +120,6 @@ class Clock:
 
     @property
     def text(self) -> str:
+        if self.left == 0 and not self.log.finished_at:
+            return "due now"  # also all night, if the step was due at 18:30
         return f"{hours_text(self.left)} {'late' if self.late else 'left'}"

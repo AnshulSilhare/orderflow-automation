@@ -8,8 +8,9 @@
   <div>
     <h1>My work</h1>
     <p>{% if not role %}Choose your role at the top to see its work.
-      {%- elif manager %}{{ work | length }} open {{ "order is" if work | length == 1 else "orders are" }} past the time limit. The most urgent is first.
-      {%- else %}{{ role }}: {{ work | length }} open {{ "step" if work | length == 1 else "steps" }}, {{ late }} past the time limit. The most urgent is first.{% endif %}</p>
+      {%- elif manager %}{{ work | length or "No" }} open {{ "orders are" if work | length > 1 else "order is" }} past the time limit.
+      {%- elif work %}{{ role }}: {{ work | length }} open {{ "step" if work | length == 1 else "steps" }}, {{ late }} past the time limit.
+      {%- else %}{{ role }} has no open steps.{% endif %}{% if work | length > 1 %} The most urgent is first.{% endif %}</p>
   </div>
   <p class="small">As of {{ at | moment }}. Working hours only, Mon to Sat, 9:30 to 18:30</p>
 </header>

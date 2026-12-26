@@ -58,7 +58,7 @@ def chosen_role(request: Request) -> str:
 
 def on_every_page(request: Request) -> dict:
     url = request.url.remove_query_params(["saved", "reset", "hello", "done"])  # after a role change the old message should not come back
-    back = "/" if url.path == "/reset" else url.path + (f"?{url.query}" if url.query else "")  # /reset is only a button, there is no page to return to
+    back = inside(url.path + (f"?{url.query}" if url.query else ""))
     return {"role": chosen_role(request), "chosen": "role" in request.cookies, "hello": "hello" in request.query_params, "back": back, "check_failed": getattr(request.state, "check_failed", False)}
 
 
@@ -73,8 +73,14 @@ def role_first(request: Request):
 
 
 def inside(back: str) -> str:
-    """Only an address of this app, never another website."""
-    return back if back.startswith("/") and not back.startswith(("//", "/\\")) and back.isprintable() else "/"
+    """Only a page of this app, never another website. The address of a button has no page: it becomes its order, or the board."""
+    if not back.startswith("/") or back.startswith(("//", "/\\")) or not back.isprintable():
+        return "/"
+    path = back.split("?")[0].rstrip("/")
+    if path in ("/reset", "/role", "/jobs/check"):
+        return "/"
+    button = re.fullmatch(r"(/orders/[^/]+)/(note|suggest|reason)", path)
+    return button[1] if button else back
 
 
 def get_db():

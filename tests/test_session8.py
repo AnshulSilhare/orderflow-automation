@@ -216,3 +216,27 @@ def test_a_reset_that_did_nothing_does_not_say_all_orders_are_back(site, file_db
     with file_db() as db:
         assert get(db, "SO-1060").current_step == "CREDIT_CHECK"
     assert "back at the start" not in text and "already reset at 15:00" in text and "Changes made after that are still there" in text
+
+
+# Problems found in the final review
+@pytest.mark.parametrize("back, opens", [("/reset", "/my-work"), ("/reset?x=1", "/my-work"), ("/reset/", "/my-work"), ("/role", "/my-work"), ("/jobs/check", "/my-work"),
+                                         ("/orders/SO-1060/note", "/orders/SO-1060"), ("/orders/SO-1060/suggest?x=1", "/orders/SO-1060"), ("/orders/SO-1060/reason", "/orders/SO-1060")])
+def test_a_role_change_never_opens_the_address_of_a_button(client, back, opens):  # 58
+    answer = client.post("/role", data={"role": "Sales", "back": back})
+    assert answer.headers["location"] == f"{opens}?hello=1"
+    assert client.get(answer.headers["location"]).status_code == 200
+
+
+@pytest.mark.parametrize("button", ["note", "suggest", "reason"])
+def test_role_change_after_a_refused_button_returns_to_the_order(client, button):  # 58, the way a visitor meets it
+    client.cookies.set("role", "Sales")
+    refused = client.post(f"/orders/SO-1060/{button}", data={"visit": "0"})
+    back = re.search(r'href="/start\?back=([^"]*)"', refused.text)[1]
+    assert refused.status_code == 400 and back == "/orders/SO-1060"
+
+
+def test_note_added_is_not_shown_on_an_order_without_notes(client, db):  # 59
+    assert not get(db, "SO-1060").notes and "Your note is added" not in client.get("/orders/SO-1060?done=note").text
+    client.cookies.set("role", "Sales")
+    answer = client.post("/orders/SO-1060/note", data={"visit": get(db, "SO-1060").steps[-1].id, "text": "Customer called"})
+    assert "Your note is added" in client.get(answer.headers["location"]).text

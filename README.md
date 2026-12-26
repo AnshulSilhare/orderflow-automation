@@ -12,7 +12,7 @@
 
 | Dashboard | Process map |
 |---|---|
-| [![Dashboard: open and late orders, time by step, delay hours by role, top delay reasons](docs/images/dashboard.webp)](docs/images/dashboard.webp) | [![Process map: 8 steps in 6 lanes, each with its time limit](docs/images/process-map.webp)](docs/images/process-map.webp) |
+| [![Dashboard: open and late orders, time by step, delay hours by role, top delay reasons](docs/images/dashboard.webp)](docs/images/dashboard.webp) | [![Process map: 8 steps in 7 lanes, one lane for each role. Each step shows its time limit](docs/images/process-map.webp)](docs/images/process-map.webp) |
 
 The pictures are from a local copy without an AI key. That is why the order page says "Rule suggestion": fixed keywords step in when there is no AI.
 

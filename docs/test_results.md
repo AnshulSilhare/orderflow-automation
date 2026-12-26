@@ -1,6 +1,6 @@
 # Test results, version 1
 
-Tested on 27 December 2026 on a laptop with SQLite: **504 checks passed, 5 were skipped** because they need Postgres. GitHub runs all of them on SQLite and on Postgres 16 after a push. The tests that are new in this version (`test_session8.py`) had not run on Postgres when this was written.
+Tested on 27 December 2026 on a laptop with SQLite: **516 checks passed, 5 were skipped** because they need Postgres. GitHub runs all of them on SQLite and on Postgres 16 after a push. The tests that are new in this version (`test_session8.py`) had not run on Postgres when this was written.
 
 All data is made up. These results say that the app follows its rules. They say nothing about a real business.
 
@@ -8,7 +8,7 @@ To run the checks: `python -m pytest`. One test: `python -m pytest -k name_of_th
 
 ## The 17 points
 
-For each point the app was also broken on purpose in a copy, for example "hold at the limit" instead of "over the limit". At least one of the named tests failed each time, so the tests do notice the mistake.
+For each point the app was also broken on purpose in a copy, for example "hold at the limit" instead of "over the limit". At least one of the named tests failed each time, so the tests do notice the mistake. This was done once, with a script that is not in this repo.
 
 | No. | What was tested | Result | Test that proves it |
 |---|---|---|---|
@@ -98,6 +98,12 @@ Of the 6 that were not right, 2 were wrong answers and 4 got no answer because G
 ## Found and fixed in this test
 
 *Reset demo data* does nothing if the last reset was less than about 5 seconds ago, so that a double click counts once. But the page still said "All 60 orders are back at the start", also if an order had been moved in between. Now it says that the data was already reset and that later changes are still there. Test: `test_a_reset_that_did_nothing_does_not_say_all_orders_are_back`.
+
+The final review found three more small problems. All are fixed:
+
+- *Change role* opened an error page (405) if a note, a suggestion or a reason had just been refused. Now it returns to the order. Tests: `test_role_change_after_a_refused_button_returns_to_the_order`, `test_a_role_change_never_opens_the_address_of_a_button`.
+- "Your note is added" could be shown on an order without notes, if the address was typed by hand. Test: `test_note_added_is_not_shown_on_an_order_without_notes`.
+- The README said that the process map has 6 lanes. It has 7, one for each role.
 
 ## Not tested
 - A real phone, Firefox and Safari. Phone sizes were checked in Chrome only.

@@ -29,8 +29,9 @@ jobs:
             echo "::error::Add the secret JOB_TOKEN in this repository: Settings, Secrets and variables, Actions"
             exit 1
           fi
-          # The free app sleeps. Each try waits up to 2 minutes for it to wake up, with 3 more tries after a timeout or a server error.
+          # The free app sleeps, and Render can answer 502 while it wakes up. After a timeout or a server error it tries again every
+          # 10 seconds, for up to 8 minutes. One try waits 2 minutes at most, so the end is after 10 minutes, inside the 12 of this job.
           # Trying again is safe, because the app sends each message only once. A wrong token is not tried again.
           curl --silent --show-error --fail-with-body --request POST \
-            --max-time 120 --retry 3 --retry-delay 10 --retry-connrefused \
+            --max-time 120 --retry 60 --retry-delay 10 --retry-max-time 480 --retry-connrefused \
             --header "Authorization: Bearer $JOB_TOKEN" "$APP_URL/jobs/check"

@@ -175,7 +175,7 @@ def choose(request: Request, back: str = "/", db=Depends(one_moment)):
 
 
 @app.get("/", dependencies=[Depends(role_first)])
-def board(request: Request, owner: str = "", late: bool = False, reset: bool = False, db=Depends(checked_moment)):
+def board(request: Request, owner: str = "", late: bool = False, reset: str = "", db=Depends(checked_moment)):
     at = now()
     filled_at = db.scalar(select(DemoState.filled_at))
     owner = owner if owner in OWNERS else ""
@@ -200,7 +200,7 @@ def board(request: Request, owner: str = "", late: bool = False, reset: bool = F
         "cancelled": [o for o in newest if o.current_step == CANCELLED],
         "owners": OWNERS, "owner": owner, "late_only": late,
         "manager": chosen_role(request) == MANAGER, "filled_at": filled_at,
-        "just_reset": reset and filled_at and at - filled_at < timedelta(minutes=5),
+        "just_reset": reset in ("1", "already") and filled_at and at - filled_at < timedelta(minutes=5), "reset_again": reset == "already",
     })
 
 
@@ -255,8 +255,8 @@ def timed_check(db=Depends(get_db)):
 def reset_demo(request: Request, db=Depends(get_db)):
     if chosen_role(request) != MANAGER:
         return pages.TemplateResponse(request, "message.html", {"title": "Not allowed", "text": "Only the Manager can reset the demo data. Nothing was changed."}, status_code=403)
-    reset_now(db, now())
-    return RedirectResponse("/?reset=1", status_code=303)
+    done = reset_now(db, now())  # False for the second click of a double click
+    return RedirectResponse("/?reset=1" if done else "/?reset=already", status_code=303)
 
 
 @app.post("/role")

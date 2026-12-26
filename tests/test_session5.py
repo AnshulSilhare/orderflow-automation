@@ -349,3 +349,93 @@ def test_many_clicks_leave_one_pending_and_one_decision(file_db):
     assert sorted(at_once(*[lambda f=f: decide(f) for f in forms]), key=str) == [409] * 5 + ["saved"]
     with file_db() as db:
         assert len(db.scalars(select(AuditLog).where(AuditLog.action.startswith("Delay reason"))).all()) == 1
+
+
+# Problems found in the Session 5 review
+def during_the_answer(monkeypatch, job):
+    """Something happens to the order while the AI is still thinking."""
+    def slow(notes, step, late):
+        job()
+        return by_keywords(notes)
+    monkeypatch.setattr(suggestions, "suggest", slow)
+
+
+def test_an_order_that_moves_during_the_answer_gets_no_old_suggestion(client, db, monkeypatch):  # 41
+    during_the_answer(monkeypatch, lambda: do(db, "SO-1048", "picked"))
+    answer = press(client, db, "suggest")
+    assert answer.status_code == 409 and "moved on" in answer.text and newest(db) is None
+
+
+def test_an_old_tab_cannot_decide_for_a_step_that_is_over(client, db):  # 42
+    press(client, db, "suggest")
+    number, visit = newest(db).id, get(db, "SO-1048").steps[-1].id
+    do(db, "SO-1048", "picked")
+    before = everything(db)
+    for form in ({"action": "confirm"}, {"action": "change", "reason_code": "CREDIT_LIMIT"}):
+        answer = client.post("/orders/SO-1048/reason", data={"visit": visit, "suggestion": number, **form})
+        assert answer.status_code == 409 and "moved on" in answer.text
+    assert everything(db) == before
+
+
+@pytest.mark.parametrize("number, action, step", [("SO-1050", "cancel", "CREDIT_HOLD"), ("SO-1049", "cancel", "STAGING"), ("SO-1049", "dispatch", "STAGING")])
+def test_after_the_end_the_slowest_step_can_still_be_decided(client, db, monkeypatch, number, action, step):  # 41 and 42
+    """The order is over, but the page still asks about this step, because it was the slowest. So the answer is right, not old."""
+    with monkeypatch.context() as patch:
+        during_the_answer(patch, lambda: do(db, number, action))
+        assert press(client, db, "suggest", number=number).status_code == 303
+    order = get(db, number)
+    assert order.current_step in ("CANCELLED", "DISPATCHED") and suggestions.slow_step(order, AT).step == step
+    assert "Not decided yet" in client.get(f"/orders/{number}").text
+    assert press(client, db, "reason", number=number, suggestion=newest(db).id, action="confirm").status_code == 303
+    assert "Confirmed by Manager" in client.get(f"/orders/{number}").text
+
+
+@pytest.mark.parametrize("word", ["गाड़ी", "गा\u095cी", "बाकी", "पैसा", "बिल", "बंद", "देर", "माल", "जाम", "रुक"])
+def test_one_hindi_word_is_enough_evidence(word):  # 43
+    found = checked({**GOOD, "evidence": word}, [f"आज {word} है"])
+    assert (found.reason_code, found.evidence) == ("VEHICLE_NOT_AVAILABLE", word)
+
+
+@pytest.mark.parametrize("evidence, note", [("गाड़", "आज गाड़ी नहीं"), ("पैस", "पैसा बाकी"), ("गाड", "आज गाड़ी नहीं"), ("बाक", "पैसा बाकी"), ("ाकी", "पैसा बाकी"), ("है", "आज देर है"), ("गाड़ी", "ट्रक नहीं आया"), ("ok", "it is ok"), ("़ी़", "़ी़")])
+def test_part_of_a_hindi_word_is_not_evidence(evidence, note):  # 43
+    assert checked({**GOOD, "evidence": evidence}, [note]).reason_code == "UNCLEAR"
+
+
+def test_a_move_and_a_decision_at_once_never_save_an_old_reason(file_db):  # 41 and 42
+    """Either the decision comes first and counts, or the move comes first and the decision is refused."""
+    for number in ("SO-1048", "SO-1054", "SO-1051", "SO-1057"):
+        with file_db() as db:
+            visit = get(db, number).steps[-1].id
+            suggestions.add_note(db, number, visit, "Sales", {"text": "Truck is late"}, AT)
+            suggestions.make_suggestion(db, number, visit, "Manager", AT)
+            shown = str(newest(db).id)
+            action = {"PICKING": "picked", "STAGING": "cancel", "STOCK_CHECK": "check_stock"}[get(db, number).current_step]
+
+        def move():
+            with file_db() as db:
+                do(db, number, action)
+
+        def decide():
+            with file_db() as db:
+                try:
+                    suggestions.review(db, number, visit, "Manager", {"suggestion": shown, "action": "confirm"}, AT)
+                    return "confirmed"
+                except Refused as refused:
+                    return refused.status
+        answer = at_once(move, decide)[1]
+        with file_db() as db:
+            order = get(db, number)
+            events = [h.action for h in order.history][-2:]
+            assert newest(db).status == ("confirmed" if answer == "confirmed" else "pending") and answer in ("confirmed", 409)
+            if number != "SO-1051":  # that one is cancelled, so its slowest step can be decided in any order
+                assert (events[0] == "Delay reason confirmed") == (answer == "confirmed"), events
+
+
+def test_notes_of_the_same_second_stay_in_order(client, db):  # 44
+    for text in ("first", "second", "third"):
+        press(client, db, "note", "Sales", text=text)
+    for note in db.scalars(select(Note).where(Note.text == "first")):
+        note.author_role = "Planning"  # on Postgres a changed row moves to the end of the table
+    db.commit()
+    assert [n.text for n in get(db, "SO-1048").notes][-3:] == ["first", "second", "third"]
+    assert [c.name for c in Order.notes.property.order_by] == ["created_at", "id"]

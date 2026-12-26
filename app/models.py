@@ -45,7 +45,7 @@ class Order(Base):
     customer: Mapped[Customer | None] = relationship()
     lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.id")
     steps: Mapped[list["StepLog"]] = relationship(order_by="StepLog.id")
-    notes: Mapped[list["Note"]] = relationship(order_by="Note.created_at")
+    notes: Mapped[list["Note"]] = relationship(order_by="[Note.created_at, Note.id]")
     history: Mapped[list["AuditLog"]] = relationship(order_by="AuditLog.id")
 
 

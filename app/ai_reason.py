@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import deque
@@ -114,7 +115,19 @@ def count_call():
 
 
 def plain(text: str) -> str:
-    return " ".join(text.casefold().split())
+    """The same text in one form: small letters, single spaces, and one way to store letters like \u0921\u093c."""
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def in_word(c: str) -> bool:
+    """Letters, numbers and the signs that belong to a letter. Hindi vowels are such signs, and isalnum() and \\w leave them out."""
+    return unicodedata.category(c)[0] in "LMN"
+
+
+def has_words(note: str, words: str) -> bool:
+    """True if the words are in the note as whole words, not as a part of a longer word."""
+    note, words = f" {plain(note)} ", plain(words)
+    return any(note.startswith(words, i) and not in_word(note[i - 1]) and not in_word(note[i + len(words)]) for i in range(1, len(note) - len(words)))
 
 
 def checked(answer, notes) -> Suggested:
@@ -126,8 +139,7 @@ def checked(answer, notes) -> Suggested:
         raise NoAnswer("the reason or confidence is not on the list")
     if code == "UNCLEAR":
         return Suggested(AI, code, confidence, "")
-    whole_words = rf"(?<!\w){re.escape(plain(evidence))}(?!\w)"
-    if sum(c.isalnum() for c in evidence) < 3 or not any(re.search(whole_words, plain(note)) for note in notes):
+    if sum(map(in_word, evidence)) < 3 or not any(c.isalnum() for c in evidence) or not any(has_words(note, evidence) for note in notes):
         return Suggested(AI, "UNCLEAR", "low", "")
     return Suggested(AI, code, confidence, evidence)
 

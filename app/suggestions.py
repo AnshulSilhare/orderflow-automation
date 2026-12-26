@@ -33,8 +33,19 @@ def find(db, order_no, visit_id) -> tuple[Order, StepLog]:
     return order, visit
 
 
-def lock_data(db):
-    db.execute(select(DemoState.id).with_for_update(read=True))  # like a move: a reset of the demo data waits for this
+def claim(db, order_no, visit_id) -> tuple[Order, StepLog]:
+    """Finds the step and keeps it still until everything is saved. A move, or a second person, waits. A reset of the demo data too."""
+    db.execute(select(DemoState.id).with_for_update(read=True))
+    # Writing the same value back locks the row on Postgres and the file on SQLite. What is read after it is up to date.
+    db.execute(update(StepLog).where(StepLog.id == visit_id).values(owner_role=StepLog.owner_role).execution_options(synchronize_session=False))
+    db.expire_all()
+    return find(db, order_no, visit_id)
+
+
+def check_step(order, visit, at):
+    """After a move, the old step is over. An order that is finished keeps the step that was the latest, so that one can still be decided."""
+    if visit.id != slow_step(order, at).id:
+        raise Refused("The order has moved on. Nothing was changed. Open the order again.", 409)
 
 
 def allow(role, visit):
@@ -43,8 +54,7 @@ def allow(role, visit):
 
 
 def add_note(db, order_no, visit_id, role, form, at) -> None:
-    lock_data(db)
-    order, visit = find(db, order_no, visit_id)
+    order, visit = claim(db, order_no, visit_id)
     if role not in ROLES:
         raise Refused("Choose a role at the top first. Nothing was changed.", 403)
     if visit.finished_at:
@@ -61,8 +71,7 @@ def add_note(db, order_no, visit_id, role, form, at) -> None:
 def make_suggestion(db, order_no, visit_id, role, at) -> None:
     order, visit = find(db, order_no, visit_id)
     allow(role, visit)
-    if visit.id != slow_step(order, at).id:
-        raise Refused("The order has moved on. Nothing was changed. Open the order again.", 409)
+    check_step(order, visit, at)
     check_open(db, visit)
     notes, step, late = [note.text for note in order.notes], NAMES[visit.step], -Clock(visit, at).left
     db.rollback()  # the answer can take some seconds, and nothing in the database should wait for it
@@ -71,13 +80,10 @@ def make_suggestion(db, order_no, visit_id, role, at) -> None:
     if found is None:
         raise Refused("There are no notes to read. Add a note first.")
 
-    lock_data(db)
-    order, visit = find(db, order_no, visit_id)
-    # If two people ask at once, the second waits here, so only the newest suggestion stays pending.
-    db.execute(update(Suggestion).where(Suggestion.step_log_id == visit.id, Suggestion.status == PENDING).values(status=REPLACED))  # SQLite locks here
-    db.execute(select(StepLog.id).where(StepLog.id == visit.id).with_for_update())  # Postgres locks here
-    db.execute(update(Suggestion).where(Suggestion.step_log_id == visit.id, Suggestion.status == PENDING).values(status=REPLACED))
+    order, visit = claim(db, order_no, visit_id)
+    check_step(order, visit, at)  # again, because the order can move while the AI is thinking
     check_open(db, visit)
+    db.execute(update(Suggestion).where(Suggestion.step_log_id == visit.id, Suggestion.status == PENDING).values(status=REPLACED))
     db.add(Suggestion(order_id=order.id, step_log_id=visit.id, source=found.source, reason_code=found.reason_code,
                       confidence=found.confidence, evidence=found.evidence, status=PENDING))
     db.commit()
@@ -90,9 +96,9 @@ def check_open(db, visit):
 
 def review(db, order_no, visit_id, role, form, at) -> None:
     """A person confirms the suggestion or picks another reason. Only this makes a reason count."""
-    lock_data(db)
-    order, visit = find(db, order_no, visit_id)
+    order, visit = claim(db, order_no, visit_id)
     allow(role, visit)
+    check_step(order, visit, at)
     number, action, chosen = str(form.get("suggestion", "")), form.get("action"), form.get("reason_code")
     shown = db.get(Suggestion, int(number)) if number.isascii() and number.isdigit() and len(number) < 10 else None
     if shown is None or shown.step_log_id != visit.id:

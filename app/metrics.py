@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.ai_reason import AI, REASONS
 from app.models import Order, Suggestion
 from app.suggestions import CHANGED, CONFIRMED, SAMPLE
-from app.timing import Clock
+from app.timing import Clock, hours_text
 from app.workflow import DISPATCHED, STEPS
 
 
@@ -34,12 +34,13 @@ def dashboard(db, at) -> dict:
     now_open = [Clock(order.steps[-1], at) for order in orders if order.current_step in STEPS]
     sent = [order for order in orders if order.current_step == DISPATCHED]
     reviewed = [row for row in decided if row.source == AI]
+    owners = delay_by_owner(clocks)
     return {
         "open": len(now_open), "late": sum(clock.late for clock in now_open),
         "sent": len(sent), "on_time": sum(not dispatched_late(order) for order in sent),
         "reviewed": len(reviewed), "agreed": sum(row.status == CONFIRMED for row in reviewed),
         "total": sum(clock.taken for clock in clocks), "steps": time_by_step(clocks),
-        "delay": sum(over(clock) for clock in clocks), "owners": delay_by_owner(clocks),
+        "delay": sum(over(clock) for clock in clocks), "owners": owners, "most_delay": most_delay(owners),
         "decided": len(decided), "sample": sum(row.source == SAMPLE for row in decided), "reasons": top_reasons(decided),
     }
 
@@ -67,6 +68,11 @@ def delay_by_owner(clocks) -> list[dict]:
         late = [over(clock) for clock in clocks if clock.log.owner_role == owner and over(clock) > 0]
         rows.append({"name": owner, "hours": sum(late), "count": len(late)})
     return sorted(rows, key=lambda row: -row["hours"])
+
+
+def most_delay(owners) -> list[dict]:
+    """The role with the most delay hours, or all of them if the page shows the same time for more than one."""
+    return [row for row in owners if row["hours"] and hours_text(row["hours"]) == hours_text(owners[0]["hours"])]
 
 
 def top_reasons(decided) -> list[dict]:

@@ -149,6 +149,23 @@ def test_late_now_and_delay_hours_at_the_limit(db):
     assert late(log.due_at + timedelta(minutes=1)) == (before + 1, steps + 1)
 
 
+@pytest.mark.parametrize("seconds, words", [
+    (0, "Warehouse and Transport: 2 h each of 4 h."),
+    (20, "Transport and Warehouse: 2 h each of 4 h."),  # the page shows minutes, so this looks the same
+    (60, "Transport: 2 h 1 min of 4 h 1 min.")])
+def test_the_headline_names_all_roles_with_the_most_delay(client, db, seconds, words):
+    keep = {"SO-1048": 0, "SO-1049": seconds}  # open in Picking and in Staging
+    for order in db.scalars(select(Order)):
+        for log in order.steps:
+            if order.order_no in keep and not log.finished_at:
+                log.due_at = add_hours(AT, -2 - keep[order.order_no] / 3600)
+                log.started_at = add_hours(log.due_at, -1)
+            else:
+                log.finished_at = log.due_at = log.started_at  # no time taken, so no delay
+    db.commit()
+    assert f"Most delay hours are with {words}" in text_of(client.get("/dashboard").text)
+
+
 def test_on_time_means_on_the_promised_day_or_before(db):
     order = get(db, "SO-1001")
     sent = order.steps[-1].finished_at.date()
@@ -178,6 +195,20 @@ def test_reasons_count_what_the_person_chose(client, db):
     assert "Top delay reasons: Credit limit, Payment overdue and Stock short, 5 each of 26 (24 are sample data)." in text_of(page)
     panel = text_of(page, "reasons")
     assert "26 decided reasons" in panel and "Decided by a person: 2 Sample data: 24" in panel and "Payment overdue 5 of 26, 4 sample data" in panel
+
+
+def test_each_reason_row_says_how_much_is_sample_data(client, db):
+    """In words, because the colour of the bar is not enough. With sample data only, the line above the chart says it for all rows."""
+    panel = lambda: text_of(client.get("/dashboard").text, "reasons")
+    assert "Sample data: 24" in panel() and "sample data" not in panel()
+    add_reason(db, "SO-1050", "ai", "confirmed", "UNCLEAR")
+    add_reason(db, "SO-1052", "rule", "confirmed", "ORDER_ERROR")
+    rows = {r["name"]: r for r in dashboard(db, AT)["reasons"]}
+    assert rows["Stock short"]["people"] == 0 and rows["Unclear"]["sample"] == 0
+    for name, row in rows.items():
+        words = {row["count"]: ", all sample data", 0: ""}.get(row["sample"], f", {row['sample']} sample data")
+        assert re.search(rf"{name} {row['count']} of 26{words}(?! ?,)", panel()), name
+    assert panel().count("sample data") == sum(row["sample"] > 0 for row in rows.values())
 
 
 def test_ai_agreement_counts_only_reviewed_ai_suggestions(client, db):

@@ -61,7 +61,7 @@
         <span>{{ order.customer.name or "No customer yet" }}</span>
         <span>{{ order.value | rupees }}</span>
         <span class="muted">{{ clock.log.owner_role }}</span>
-        {% if order.current_step == "BACKORDER_WAIT" %}<span class="muted">Stock due {{ order.expected_stock_date | day }}</span>{% elif order.current_step == "BACKORDER_DATE" %}<span class="muted">Needs a date</span>{% endif %}
+        {% if order.current_step == "BACKORDER_WAIT" %}<span class="muted">Stock due <span class="nowrap">{{ order.expected_stock_date | day }}</span></span>{% elif order.current_step == "BACKORDER_DATE" %}<span class="muted">Needs a date</span>{% endif %}
         <span class="st {{ clock.tone }}">{{ clock.text }}</span>
         <i class="used" aria-hidden="true"><i style="--v:{{ [clock.share, 1] | min | round(3) }}"></i></i>
       </a>

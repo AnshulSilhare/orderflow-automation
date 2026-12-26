@@ -167,8 +167,10 @@ def choose(request: Request, back: str = "/", db=Depends(one_moment)):
     at, orders, choices = now(), open_orders_of(db), []
     for role in ROLES:
         work = work_of(role, orders, at)
-        choices.append((role, sop.JOBS[role], len(work), sum(c.late for _, c in work)))
-    choices.append(("", "See all orders. You cannot change anything.", 0, 0))
+        tones = {c.tone for _, c in work}  # the same colours as on the order board. The worst one counts
+        tone = "act" if "act" in tones else "wait" if "wait" in tones else "good"
+        choices.append((role, sop.JOBS[role], len(work), sum(c.late for _, c in work), tone))
+    choices.append(("", "See all orders. You cannot change anything.", 0, 0, ""))
     return pages.TemplateResponse(request, "start.html", {"choices": choices, "then": inside(back)})
 
 

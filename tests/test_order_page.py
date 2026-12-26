@@ -4,8 +4,11 @@ import re
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from app import main, sop
+from app.models import Order
+from app.timing import add_hours
 from app.workflow import MANAGER, NAMES, ROLES, STEPS
 from test_session1 import AT
 from test_session2 import SAMPLE, client, db, do, get, make  # noqa: F401 (fixtures)
@@ -115,6 +118,27 @@ def test_the_start_page_counts_the_work_of_each_role(client, db):
         listed = len(re.findall(r'<div><a href="/orders/SO-', work))
         numbers = [int(n) for n in re.findall(r"(\d+) (?:late|to do)", cards[role])]
         assert max(numbers) == listed, role
+
+
+# Share of the time limit that each of the two open credit checks has used, and the colour of Accounts on the first page
+@pytest.mark.parametrize("used, tone, words", [
+    ((0.2, 0.74), "good", "2 to do"),
+    ((0.2, 0.75), "wait", "2 to do"),
+    ((0.2, 0.99), "wait", "2 to do"),
+    ((0.2, 1), "act", "1 late, 2 to do"),
+    ((0.8, 1.5), "act", "1 late, 2 to do"),  # one is close and one is late: red wins
+    ((1.2, 1.5), "act", "2 late"),
+])
+def test_the_start_page_is_red_amber_or_green_like_the_board(client, db, used, tone, words):
+    orders = db.scalars(select(Order).where(Order.current_step == "CREDIT_CHECK")).all()
+    assert len(orders) == len(used)
+    for order, share in zip(orders, used):
+        order.steps[-1].started_at, order.steps[-1].due_at = add_hours(AT, -2 * share), add_hours(AT, 2 - 2 * share)
+    db.commit()
+    card = re.search(r'<button name="role" value="Accounts".*?</button>', client.get("/start").text, re.S)[0]
+    assert f'<span class="st {tone}">{words}</span>' in card
+    on_board = re.findall(r'<a class="card (act|wait|good)"', client.get("/?owner=Accounts").text)
+    assert tone == next(name for name in ("act", "wait", "good") if name in on_board), "the worst colour on the order board"
 
 
 @pytest.mark.parametrize("role", ROLES)

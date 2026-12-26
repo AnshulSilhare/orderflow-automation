@@ -10,7 +10,7 @@
   <div>
     <a class="back" href="{{ "/my-work" if role else "/" }}">Back to {{ "My work" if role else "the board" }}</a>
     <h1>{{ order.order_no }}</h1>
-    <p>{{ order.customer.name or "No customer yet" }}, {{ order.value | rupees }}, promised for {{ order.promised_date | day }}</p>
+    <p>{{ order.customer.name or "No customer yet" }}, {{ order.value | rupees }}, promised for <span class="nowrap">{{ order.promised_date | day }}</span></p>
   </div>
   <p class="small">As of {{ at | moment }}</p>
 </header>

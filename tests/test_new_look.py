@@ -104,3 +104,37 @@ def test_the_bar_of_a_phone_browser_has_the_colour_of_the_top_bar(client):
     """The page starts light. theme.js reads the same colour again after a change of the theme."""
     first = re.search(r'<meta name="theme-color" content="([^"]+)">', client.get("/").text)[1]
     assert first == re.search(r"--nav: (#\w+)", CSS)[1]
+
+
+def rules(selector):
+    """What the style says for one selector, outside print and small screens."""
+    screen = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S).split("@media (max-width")[0]
+    return " ".join(body for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", screen) if selector in [name.strip() for name in names.split(",")])
+
+
+def test_a_tap_has_our_own_colour_and_not_the_box_of_the_phone():
+    assert "-webkit-tap-highlight-color: transparent" in rules(":root")
+    for thing in ("a", ".btn:not(.main)", "summary", ".chips a", ".card", ".roles button", ".jobs li", ".big > summary"):
+        assert "var(--press)" in rules(f"{thing}:active"), thing
+    script = (Path(__file__).parents[1] / "app" / "static" / "theme.js").read_text(encoding="utf-8")
+    assert "addEventListener('touchstart'" in script  # an iPhone shows no pressed colour without it
+
+
+def test_hover_is_only_for_a_mouse():
+    """After a tap a phone keeps the hover colour, so it looked as if the thing was still pressed."""
+    start = CSS.index("@media (hover: hover)")
+    outside = CSS[:start] + CSS[CSS.index("\n}", start):]
+    assert ":hover" not in outside and CSS.count("@media (hover: hover)") == 1
+
+
+def test_hover_pressed_and_focus_never_change_the_corners():
+    for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)):
+        if re.search(r":(hover|active|focus)", names):
+            assert "border-radius" not in body, names
+
+
+def test_the_outline_for_the_keyboard_is_there_and_goes_around_the_whole_row():
+    assert "outline: 2px solid" in rules(":focus-visible") and "outline: 2px solid" in rules(".jobs a:focus-visible::after")
+    without = [names.strip() for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", CSS) if re.search(r"outline: (0|none)", body)]
+    assert len(without) == 1 and without[0].endswith(".jobs a:focus-visible")
+    assert "0 0 15px 15px" in rules(".jobs li:last-child") and "0 0 15px 15px" in rules(".jobs li:last-child a::after")

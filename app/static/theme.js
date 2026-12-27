@@ -6,6 +6,8 @@ try { root.dataset.theme = localStorage.getItem('orderflow-theme') || 'light'; }
 // The bar of a phone browser gets the colour of the top bar.
 const paint = () => document.querySelector('[name="theme-color"]').setAttribute('content', getComputedStyle(root).getPropertyValue('--nav').trim());
 paint();
+// Without this an iPhone does not show the pressed colour of the style.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 document.addEventListener('DOMContentLoaded', () => {
   const button = document.getElementById('theme');

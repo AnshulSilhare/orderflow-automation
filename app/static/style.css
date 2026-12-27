@@ -314,10 +314,9 @@ textarea { width: 100%; padding: 8px 12px; line-height: 20px; resize: vertical; 
 .map .lane { fill: var(--surface); }
 .map .lane.odd { fill: var(--band); }
 .map .way { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
-.map .tip, .map .dot { fill: var(--muted); }
-.map .lane-mark { fill: var(--stage); }
+.map .tip { fill: var(--muted); }
+.map .lane-mark, .map .dot { fill: var(--stage); }
 .map .box { fill: var(--surface); stroke: var(--stage); stroke-width: 1.5; }
-.map .box.end { stroke: var(--muted); }
 .map .name, .map .who { font-weight: 500; }
 .map g text { font-size: 13px; }
 .map-small g text { font-size: 12px; }
@@ -554,7 +553,9 @@ a:active, button:active, summary:active, .jobs li:active { transition: none; } /
   :root, :root[data-theme="dark"] {
     --bg: #FFFFFF; --surface: #FFFFFF; --band: #F2F5F9; --sunk: #E9EDF2; --ink: #15181E; --muted: #444C58; --line: #C9D0DA; --line2: #AEB6C2;
     --accent: #2450B2; --accent-soft: #E3EBFB; --side: 0px; --lift: none;
+    --critical: #B42318; --critical-soft: #FDECEA; --warn: #7F4C00; --ok: #1C6B3D;
     --s1: #2563D9; --s2: #008573; --s3: #7A3DB8; --s4: #C2417C;
+    --s1-soft: #E5EDFC; --s2-soft: #DDF3EF; --s3-soft: #F0E8F9; --s4-soft: #FAE8F0;
     color-scheme: light;
   }
   body { font-size: 12.5px; line-height: 17px; }

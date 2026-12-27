@@ -138,3 +138,22 @@ def test_the_outline_for_the_keyboard_is_there_and_goes_around_the_whole_row():
     without = [names.strip() for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", CSS) if re.search(r"outline: (0|none)", body)]
     assert len(without) == 1 and without[0].endswith(".jobs a:focus-visible")
     assert "0 0 15px 15px" in rules(".jobs li:last-child") and "0 0 15px 15px" in rules(".jobs li:last-child a::after")
+
+
+def test_a_page_printed_from_the_dark_theme_has_no_dark_theme_colours():
+    """Paper is white. The pale red and amber of the dark theme cannot be read there."""
+    def colours(start):
+        block = CSS[CSS.index(start) + len(start):]
+        return dict(re.findall(r"(--[\w-]+): (#\w{6});", block[:block.index("}")]))
+    light, dark, paper = colours("\n:root {"), colours('\n[data-theme="dark"] {'), colours(':root, :root[data-theme="dark"] {')
+    not_on_paper = {"--nav", "--hover", "--press", "--bar"}  # the menu, colours for a mouse or finger, and the step line of an order
+    assert set(dark) - set(paper) == not_on_paper
+    for name in paper:
+        if re.fullmatch(r"--(critical|warn|ok|s\d)(-soft)?", name):
+            assert paper[name] == light[name], name
+
+
+def test_the_end_of_an_order_has_its_stage_colour_on_the_process_map(client):
+    """Dispatched is part of the stage Dispatch, as on the order page. Cancelled belongs to no stage, so it is grey."""
+    ends = re.findall(r'<g class="(s\d)"[^>]*>\s*<(?:circle|rect) class="box"[^>]*>(?:<circle class="dot"[^>]*>)?\s*<text [^>]*>(Dispatched|Cancelled)</text>', client.get("/process").text)
+    assert sorted(ends) == [("s0", "Cancelled")] * 2 + [("s4", "Dispatched")] * 2, "once in the wide map, once in the small one"

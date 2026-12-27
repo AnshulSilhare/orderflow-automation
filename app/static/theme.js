@@ -53,8 +53,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   document.querySelectorAll('main details > summary').forEach((summary) => summary.addEventListener('click', () => {
     const part = summary.parentElement;
-    if (part.open) return; // it is closing
+    if (part.open) { // it is closing: a movement that is still going on stops here
+      window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+      return;
+    }
     requestAnimationFrame(() => {
+      if (!part.open) return; // closed again at once
       const box = part.getBoundingClientRect();
       const hidden = box.bottom + 16 - window.innerHeight;
       if (hidden > 0) window.scrollBy({ top: Math.min(hidden, box.top - 16), behavior: calm.matches ? 'instant' : 'smooth' });

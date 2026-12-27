@@ -157,3 +157,11 @@ def test_the_end_of_an_order_has_its_stage_colour_on_the_process_map(client):
     """Dispatched is part of the stage Dispatch, as on the order page. Cancelled belongs to no stage, so it is grey."""
     ends = re.findall(r'<g class="(s\d)"[^>]*>\s*<(?:circle|rect) class="box"[^>]*>(?:<circle class="dot"[^>]*>)?\s*<text [^>]*>(Dispatched|Cancelled)</text>', client.get("/process").text)
     assert sorted(ends) == [("s0", "Cancelled")] * 2 + [("s4", "Dispatched")] * 2, "once in the wide map, once in the small one"
+
+
+def test_closing_a_toggle_stops_the_movement_that_opening_it_started():
+    """Only reads the script. The movement itself was measured in Chrome."""
+    script = (Path(__file__).parents[1] / "app" / "static" / "theme.js").read_text(encoding="utf-8")
+    closing, opening = script[script.index("if (part.open) {"):].split("requestAnimationFrame", 1)
+    assert "window.scrollTo({ top: window.scrollY, behavior: 'instant' })" in closing
+    assert opening.index("if (!part.open) return;") < opening.index("window.scrollBy")

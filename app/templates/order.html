@@ -19,7 +19,7 @@
 {% if saved %}<div class="msg after" role="status">{{ icon("done") }}<p>Saved: {{ saved.old | step }} to {{ saved.new | step }}. {{ saved.reason | sentence }}</p>{% if role %}<a class="btn" href="/my-work">Go to my next order</a>{% endif %}</div>{% endif %}
 
 <section class="panel" id="now" aria-label="Where the order is now">
-  <ol class="track">{% for step, state in track %}<li class="{{ state }}{% if step == "CANCELLED" %} stop{% endif %}"{% if state == "now" %} aria-current="step"{% endif %}><span>{{ step | step }}{% if state == "past" %}<span class="sr"> done</span>{% endif %}</span></li>{% endfor %}</ol>
+  <ol class="track">{% for step, state in track %}<li class="{{ state }}{% if step == "CANCELLED" %} stop{% elif state != "next" %} {{ step | stage }}{% endif %}"{% if state == "now" %} aria-current="step"{% endif %}><span>{{ step | step }}{% if state == "past" %}<span class="sr"> done</span>{% endif %}</span></li>{% endfor %}</ol>
   {% for step, state in track if state == "now" %}<p class="step-now" aria-hidden="true">Step {{ track.index((step, state)) + 1 }} of {{ track | length }}: <b>{{ step | step }}</b></p>{% endfor %}
   <dl class="now">
     {% if is_open %}
@@ -77,7 +77,7 @@
     <details open><summary>All details</summary>{% if credit_first %}{{ credit() }}{{ items() }}{% else %}{{ items() }}{{ credit() }}{% endif %}</details>
   </section>
 
-  <section class="panel todo" id="next">
+  <section class="panel todo staged {{ order.current_step | stage }}" id="next">
     <div class="panel-head"><h2>{% if is_open %}What to do{% else %}Notes{% if show_reason %} and delay reason{% endif %}{% endif %}</h2>{% if is_open and slugs[now_clock.log.owner_role] %}<a class="small" href="/process/{{ slugs[now_clock.log.owner_role] }}">Show me how</a>{% endif %}</div>
 
     <section class="block" id="notes">

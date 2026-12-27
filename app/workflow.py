@@ -47,6 +47,20 @@ COLUMNS = [
     ("Staging and vehicle", ["STAGING"]),
 ]
 
+# The 4 stages, each with its own colour (s1 to s4 in style.css). They are only for the look, no rule uses them.
+STAGES = [
+    ("Order entry", ["ORDER_ENTRY"]),
+    ("Credit", ["CREDIT_CHECK", "CREDIT_HOLD"]),
+    ("Stock and picking", ["STOCK_CHECK", "BACKORDER_DATE", "BACKORDER_WAIT", "PICKING"]),
+    ("Dispatch", ["STAGING", DISPATCHED]),
+]
+STAGE_OF = {name: f"s{n}" for n, (_, steps) in enumerate(STAGES, 1) for step in steps for name in (step, NAMES[step], *STEPS.get(step, ())[1:2])}
+
+
+def stage_of(name) -> str:
+    """The colour class of a step or a role. s0 is grey, for the Manager and for a cancelled order, which belong to no stage."""
+    return STAGE_OF.get(name, "s0")
+
 
 def steps_ahead(current: str) -> list[str]:
     """Steps still to come if nothing else goes wrong. A side step returns to the normal path."""

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
+{% from "icons.html" import sign %}
 {% block title %}Dashboard{% endblock %}
 {% block here %}{% endblock %}
 {% block here_dash %} aria-current="page"{% endblock %}
 
 {% macro time(hours) %}{{ hours | hours if hours else "0 h" }}{% endmacro %}
-{% macro bar(value, longest, kind="") %}<i{% if kind %} class="{{ kind }}"{% endif %} style="--v:{{ (value / longest) | round(4) if longest else 0 }}"></i>{% endmacro %}
 {% macro names(rows) %}{% for row in rows %}{{ row.name }}{% if loop.revindex > 2 %}, {% elif not loop.last %} and {% endif %}{% endfor %}{% endmacro %}
 
 {% block main %}
@@ -17,54 +17,50 @@
   <p class="small">As of {{ at | moment }}. Working hours only, Mon to Sat, 9:30 to 18:30</p>
 </header>
 
-<section class="panel figs" aria-label="Key figures">
-  <div><span>Open orders</span><b>{{ open }}</b><span>Not dispatched or cancelled</span></div>
-  <div><span>Late now</span><b{% if late %} class="bad"{% endif %}>{{ late }}</b><span>of {{ open }} open orders</span></div>
-  <div><span>On-time dispatch</span>{% if sent %}<b>{{ percent(on_time, sent) }}</b><span>{{ on_time }} of {{ sent }} dispatched</span>{% else %}<b class="t">None dispatched yet</b>{% endif %}</div>
-  <div><span>AI agreement</span>{% if reviewed %}<b>{{ percent(agreed, reviewed) }}</b><span>{{ agreed }} of {{ reviewed }} reviewed</span>{% else %}<b class="t">No reviews yet</b><span>Real AI suggestions only</span>{% endif %}</div>
+<section class="tiles" aria-label="Key figures">
+  <div class="panel"><span>Open orders</span><b>{{ open }}</b><span>Not dispatched or cancelled</span></div>
+  <div class="panel"><span>Late now</span><b{% if late %} class="bad"{% endif %}>{{ late }}</b><span>of {{ open }} open orders</span></div>
+  <div class="panel"><span>On-time dispatch</span>{% if sent %}<b>{{ percent(on_time, sent) }}</b><span>{{ on_time }} of {{ sent }} dispatched</span>{% else %}<b class="t">None dispatched yet</b>{% endif %}</div>
+  <div class="panel"><span>AI agreement</span>{% if reviewed %}<b>{{ percent(agreed, reviewed) }}</b><span>{{ agreed }} of {{ reviewed }} reviewed</span>{% else %}<b class="t">No reviews yet</b><span>Real AI suggestions only</span>{% endif %}</div>
 </section>
 
-<div class="cols">
-  <section class="panel" id="steps">
-    <div class="panel-head"><div><h2>Share of time by step</h2><p class="small muted">All {{ time(total) }} of all orders, open steps until now. Averages count completed steps only. Percentages are rounded</p></div></div>
-    <ul class="chart">
-      {% set longest = steps | map(attribute="hours") | max %}
-      {% for row in steps %}
-      <li>
-        <div><b>{{ row.name }}</b><span class="muted">{{ row.owner }}</span></div>
-        <div><span class="bars" aria-hidden="true">{{ bar(row.hours, longest) }}</span>
-          <p>{% if total %}<b>{{ percent(row.hours, total) }}</b> {% endif %}<span class="muted">{{ time(row.hours) }}</span></p>
-          <p class="muted">{% if row.count %}Average {{ time(row.average) }}, {{ row.count }} completed{% else %}None completed yet{% endif %}</p></div>
-      </li>
+<section class="panel" id="steps">
+  <div class="panel-head"><div><h2>Where does the time go?</h2><p class="small muted">Share of all {{ time(total) }}, step by step</p></div></div>
+  {# The strip is only a picture. The table below it has the same shares and all other numbers, also for a screen reader #}
+  <div class="strip" aria-hidden="true">{% for row in steps if row.hours %}<i class="{{ row.name | stage }}" style="--v:{{ row.hours | round(2) }}">{% if row.hours / total > 0.06 %}<span>{{ percent(row.hours, total) }}</span>{% endif %}</i>{% endfor %}</div>
+  <p class="key">{% for name, stage in stages %}<span><i class="{{ stage }}"></i>{{ name }}</span>{% endfor %}</p>
+  <table class="shares">
+    <thead><tr><th>Step</th><th class="n">Share</th><th class="n">Total time</th><th class="n">Average</th><th class="n">Completed</th></tr></thead>
+    <tbody>{% for row in steps %}
+      <tr><td><div><i class="dot {{ row.name | stage }}"></i><p><b>{{ row.name }}</b> <span class="muted">{{ row.owner }}</span></p></div></td><td class="n"><b>{{ percent(row.hours, total) if total else "0%" }}</b></td><td class="n">{{ time(row.hours) }}</td><td class="n">{{ time(row.average) if row.count else "None yet" }}</td><td class="n">{{ row.count }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="foot small muted">Total time counts open steps until now. Average counts completed steps only.</p>
+</section>
+
+<div class="pair">
+  <section class="panel" id="owners">
+    <div class="panel-head"><div><h2>Who has the most delay?</h2><p class="small muted">Working hours past the time limit</p></div></div>
+    <ul class="rank">
+      {% for row in owners %}
+      <li class="{{ row.name | stage }}">{{ sign(row.name, row.name | stage) }}
+        <div><p><b>{{ row.name }}</b> <b>{{ time(row.hours) }}</b></p><i class="used" aria-hidden="true"><i style="--v:{{ (row.hours / owners[0].hours) | round(4) if owners[0].hours else 0 }}"></i></i><p class="small muted">{{ row.count or "No" }} late {{ "step" if row.count == 1 else "steps" }}</p></div></li>
       {% endfor %}
     </ul>
   </section>
 
-  <div>
-    <section class="panel" id="owners">
-      <div class="panel-head"><div><h2>Delay hours by owner role</h2><p class="small muted">Hours past the time limit, added up. Open steps count until now</p></div></div>
-      <ul class="chart">
-        {% for row in owners %}
-        <li><div><b>{{ row.name }}</b></div>
-          <div><span class="bars" aria-hidden="true">{{ bar(row.hours, owners[0].hours) }}</span>
-            <p><b>{{ time(row.hours) }}</b> <span class="muted">{{ row.count or "no" }} late {{ "step" if row.count == 1 else "steps" }}</span></p></div></li>
-        {% endfor %}
-      </ul>
-    </section>
-
-    <section class="panel" id="reasons">
-      <div class="panel-head"><div><h2>Top delay reasons</h2><p class="small muted">{{ decided }} decided {{ "reason" if decided == 1 else "reasons" }}. Suggestions that wait for a person are not counted</p></div></div>
-      {% if reasons %}
-      <p class="key">{% if decided > sample %}<span><i></i>Decided by a person: {{ decided - sample }}</span>{% endif %}{% if sample %}<span><i class="sample"></i>Sample data: {{ sample }}</span>{% endif %}</p>
-      <ul class="chart">
-        {% for row in reasons %}
-        <li><div><b>{{ row.name }}</b></div>
-          <div><span class="bars" aria-hidden="true">{% if row.people %}{{ bar(row.people, reasons[0].count) }}{% endif %}{% if row.sample %}{{ bar(row.sample, reasons[0].count, "sample") }}{% endif %}</span>
-            <p><b>{{ row.count }}</b> <span class="muted">of {{ decided }}{% if row.sample and sample < decided %}, {{ row.sample if row.people else "all" }} sample data{% endif %}</span></p></div></li>
-        {% endfor %}
-      </ul>
-      {% else %}<p class="panel-body muted">No decided reasons yet.</p>{% endif %}
-    </section>
-  </div>
+  <section class="panel" id="reasons">
+    <div class="panel-head"><div><h2>Why are orders late?</h2><p class="small muted">{{ decided }} decided {{ "reason" if decided == 1 else "reasons" }}{% if reasons %}. One square is one reason{% endif %}</p></div></div>
+    {% if reasons %}
+    {# The words say how much is sample data, because the look of a square is not enough. If all of it is, the line below the list says it #}
+    <ul class="why">
+      {% for row in reasons %}
+      <li><div><b>{{ row.name }}</b> <span class="{{ "sr" if sample == decided else "small muted" }}">{{ row.count }} of {{ decided }}{% if row.sample and sample < decided %}, {{ row.sample if row.people else "all" }} sample data{% endif %}</span></div>
+        <span class="units" aria-hidden="true">{{ "<i></i>" | safe * row.people }}{{ '<i class="sample"></i>' | safe * row.sample }}</span><b aria-hidden="true">{{ row.count }}</b></li>
+      {% endfor %}
+    </ul>
+    <p class="key foot"><span><i></i>Decided by a person: {{ decided - sample }}</span><span><i class="sample"></i>Sample data: {{ sample }}</span></p>
+    {% else %}<p class="panel-body muted">No decided reasons yet.</p>{% endif %}
+  </section>
 </div>
 {% endblock %}

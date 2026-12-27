@@ -33,7 +33,7 @@ from app.reminders import messages, run_check
 from app.rules import open_order_value, rupees, shortages
 from app.suggestions import MAX_NOTE, SOURCE, add_note, latest, make_suggestion, review, slow_step
 from app.timing import Clock, day_text, first_open_day, hours_text, moment, now
-from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STEPS, steps_ahead
+from app.workflow import CANCELLED, COLUMNS, DISPATCHED, MANAGER, NAMES, ROLES, STAGES, STEPS, stage_of, steps_ahead
 
 HERE = Path(__file__).parent
 OWNERS = list(dict.fromkeys(owner for _, owner, _ in STEPS.values()))
@@ -148,6 +148,7 @@ pages.env.filters.update(
     step=lambda code: NAMES.get(code, code),
     marked=lambda text: Markup(re.sub(r"\*(.+?)\*", r"<b>\1</b>", str(escape(text)))),  # *words of the app* in an SOP
     halves=sop.halves,
+    stage=stage_of,
     sentence=lambda text: text if text.endswith((".", "!", "?", "।")) else f"{text}.",
 )
 
@@ -223,7 +224,7 @@ def my_work(request: Request, db=Depends(checked_moment)):
 @app.get("/dashboard", dependencies=[Depends(role_first)])
 def show_dashboard(request: Request, db=Depends(one_moment)):
     at = now()
-    return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, **dashboard(db, at)})
+    return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, "stages": [(name, stage_of(steps[0])) for name, steps in STAGES], **dashboard(db, at)})
 
 
 def step_limits(db) -> dict:

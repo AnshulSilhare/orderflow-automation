@@ -250,9 +250,12 @@ def test_the_page_says_the_count_beside_each_number(client):
     page = client.get("/dashboard").text
     text = text_of(page)
     assert re.search(r"Late now 5 of 15 open orders On-time dispatch \d+% \d+ of 43 dispatched AI agreement No reviews yet", text)
-    steps = text_of(page, "steps")
-    assert len(re.findall(r"\d+% \d+ h", steps)) == len(re.findall(r"Average [\dhmin ]+, \d+ completed", steps)) == len(STEPS)
-    assert page.count('class="chart"') == 3 and 'href="/dashboard" aria-current="page"' in page and page.count("aria-current") == 1
+    heads, *steps = [[" ".join(re.sub(r"<[^>]+>", " ", cell).split()) for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+                     for row in re.findall(r"<tr>.*?</tr>", page.split('id="steps"')[1].split("</table>")[0], re.S)]
+    assert heads == ["Step", "Share", "Total time", "Average", "Completed"] and len(steps) == len(STEPS)
+    for _, share, total, average, completed in steps:
+        assert re.fullmatch(r"\d+%", share) and re.fullmatch(r"\d+ h( \d+ min)?", total) and re.fullmatch(r"[\dhmin ]+", average) and completed.isdigit()
+    assert re.search(r"Share of all \d+ h", text) and 'href="/dashboard" aria-current="page"' in page and page.count("aria-current") == 1
     assert "aria-current" not in client.get("/my-work").text.split('href="/dashboard"')[1].split(">")[0]
 
 

@@ -190,6 +190,11 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .calm b, .calm span { display: block; font-weight: 500; }
 .calm .muted { font-size: 14px; font-weight: 400; }
 
+/* Email updates: the order number, the note, and what happens with it */
+.mails li { grid-template-columns: 112px minmax(0, 1fr) 212px; }
+.mails p, .mails b { overflow-wrap: anywhere; }
+#paste form + form { margin-top: 12px; }
+
 /* Finished orders */
 .done { display: grid; grid-template-columns: minmax(0, 1fr) 208px; }
 .done > section { padding: 16px 20px 20px; }
@@ -439,13 +444,13 @@ a:active, button:active, summary:active, .jobs li:active { transition: none; } /
   .map-list li > * { display: block; }
   .map-list b { font-size: 15px; font-weight: 500; }
 }
+@media (max-width: 1070px) { .brand span, #theme span { display: none; } }
 @media (max-width: 880px) {
-  .brand span, #theme span { display: none; }
   /* The names no longer fit under the marks, so only the step of now is written below them */
   .track li > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .step-now { display: block; }
 }
-@media (max-width: 720px) { .page .more, .page:not(#theme) .ico { display: none; } } /* four pages fit only as words */
+@media (max-width: 890px) { .page .more, .page:not(#theme) .ico { display: none; } } /* five pages fit only as words */
 @media (max-width: 600px) {
   .wrap { padding: 0 16px 24px; }
   .wrap > .panel { margin: 0 0 16px; }
@@ -493,6 +498,7 @@ a:active, button:active, summary:active, .jobs li:active { transition: none; } /
   .grid { grid-template-columns: 1fr 1fr; }
   .timeline li, .work li { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .jobs li { grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; }
+  .mails li { grid-template-columns: minmax(0, 1fr); }
   .jobs li > div { grid-column: 2; }
   .jobs .btn { grid-column: 1 / -1; }
   .jobs .btn { order: 1; min-height: 44px; margin-top: 4px; }
@@ -540,9 +546,10 @@ a:active, button:active, summary:active, .jobs li:active { transition: none; } /
   .log td:nth-child(3) { font-weight: 500; }
   .log td:empty { display: none; }
 }
-@media (max-width: 449px) { .brand { display: none; } } /* Order board goes to the same page */
-@media (max-width: 399px) { .nav { gap: 0; } .page { padding: 0 6px; font-size: 13px; } }
-@media (max-width: 345px) { .nav { flex-wrap: wrap; } } /* the theme button goes to a second line */
+@media (max-width: 529px) { .brand { display: none; } } /* Order board goes to the same page */
+@media (max-width: 475px) { .nav { gap: 0; } .page { padding: 0 6px; font-size: 13px; } }
+@media (max-width: 405px) { .page .long { display: none; } .page .long + span { text-transform: capitalize; } } /* "Board" */
+@media (max-width: 359px) { .nav { flex-wrap: wrap; } } /* the theme button goes to a second line */
 /* theme.js adds this while the theme changes, so text and background change together */
 .switching * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

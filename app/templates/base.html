@@ -19,8 +19,9 @@
 <nav class="nav" aria-label="Pages">
   <a class="brand" href="/" aria-label="OrderFlow"><img src="/static/icon.svg" alt="" width="24" height="24"><span>OrderFlow</span></a>
   {% if chosen %}
-  <a class="page" href="/"{% block here %} aria-current="true"{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4.500" height="16" rx="1.500"/><rect x="10" y="4" width="4.500" height="10" rx="1.500"/><rect x="16" y="4" width="4.500" height="13" rx="1.500"/></svg><span>Order board</span></a>
+  <a class="page" href="/"{% block here %} aria-current="true"{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4.500" height="16" rx="1.500"/><rect x="10" y="4" width="4.500" height="10" rx="1.500"/><rect x="16" y="4" width="4.500" height="13" rx="1.500"/></svg><span><span class="long">Order </span><span>board</span></span></a>
   <a class="page" href="/my-work"{% block here_work %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 1.500 1.500L8 5M4 12.500 5.500 14 8 11.500M4 19l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8"/></svg><span>My work</span></a>
+  <a class="page" href="/email-updates"{% block here_mail %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4 7.500 8 6 8-6"/></svg><span>Email<span class="more"> updates</span></span></a>
   <a class="page" href="/dashboard"{% block here_dash %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 8h9M8 12h5M8 16h11"/></svg><span>Dashboard</span></a>
   <a class="page" href="/process"{% block here_sop %}{% endblock %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="5" rx="1.500"/><rect x="13" y="15" width="7" height="5" rx="1.500"/><path d="M7.500 9v8.500H13M11 6.500h5.500V15"/></svg><span>Process<span class="more"> and SOP</span></span></a>
   {% endif %}

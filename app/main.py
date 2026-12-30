@@ -1,7 +1,7 @@
-"""Starts the app and serves the pages: the choice of a role, the order board, My work, the dashboard, one order, and the process with the SOPs.
+"""Starts the app and serves the pages: the choice of a role, the order board, My work, the dashboard, one order, the email updates, and the process with the SOPs.
 
 Moves are done in moves.py, resets of the dummy data in demo.py, reminders in reminders.py,
-notes and delay reasons in suggestions.py. The numbers of the dashboard come from metrics.py,
+notes and delay reasons in suggestions.py, pasted emails in emails.py. The numbers of the dashboard come from metrics.py,
 the process maps from process_map.py and the words of the SOPs from sop.py.
 """
 import hmac
@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import joinedload, selectinload
 
-from app import process_map, sop
+from app import emails, process_map, sop
 from app.ai_reason import REASONS
 from app.database import Session, is_postgres
 from app.demo import new_day, reset_now, set_up
@@ -225,6 +225,32 @@ def my_work(request: Request, db=Depends(checked_moment)):
 def show_dashboard(request: Request, db=Depends(one_moment)):
     at = now()
     return pages.TemplateResponse(request, "dashboard.html", {"at": at, "percent": percent_text, "stages": [(name, stage_of(steps[0])) for name, steps in STAGES], **dashboard(db, at)})
+
+
+@app.get("/email-updates", dependencies=[Depends(role_first)])
+def email_updates(request: Request):
+    return email_page(request)
+
+
+@app.post("/email-updates", dependencies=[Depends(role_first)])
+def use_emails(request: Request, form=Depends(sent_form), db=Depends(get_db)):
+    """"Check" and the sample only read. "Add to orders" checks everything again and then saves."""
+    at, action = now(), form.get("action")
+    pasted = emails.sample(at) if action == "sample" else form.get("text", "")
+    try:
+        found = emails.add(db, pasted, chosen_role(request), at) if action == "add" else emails.check(db, emails.read(pasted))
+    except Refused as refused:
+        db.rollback()
+        return email_page(request, pasted, refused=refused)
+    return email_page(request, pasted, found, saved=action == "add")
+
+
+def email_page(request, pasted="", found=(), saved=False, refused=None):
+    return pages.TemplateResponse(request, "emails.html", {
+        "pasted": pasted, "found": found, "saved": saved, "refused": refused, "max_rows": emails.MAX_ROWS, "max_note": MAX_NOTE, "columns": emails.COLUMNS,
+        "ready": [email for email in found if email.result in (emails.READY, emails.ADDED)],
+        "tones": {emails.READY: "good", emails.ADDED: "good", emails.ALREADY: "hollow"},  # all others need a person
+    }, status_code=refused.status if refused else 200)
 
 
 def step_limits(db) -> dict:

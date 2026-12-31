@@ -22,7 +22,7 @@
   <ol class="track">{% for step, state in track %}<li class="{{ state }}{% if step == "CANCELLED" %} stop{% elif state != "next" %} {{ step | stage }}{% endif %}"{% if state == "now" %} aria-current="step"{% endif %}><span>{{ step | step }}{% if state == "past" %}<span class="sr"> done</span>{% endif %}</span></li>{% endfor %}</ol>
   {% for step, state in track if state == "now" %}<p class="step-now" aria-hidden="true">Step {{ track.index((step, state)) + 1 }} of {{ track | length }}: <b>{{ step | step }}</b></p>{% endfor %}
   <details class="fold all-steps"><summary>All steps</summary>
-    <ol>{% for step, state in track %}<li><div><span>{{ step | step }}</span><span class="{{ state }}">{{ {"past": "Done", "now": "Now", "next": "Next"}[state] }}</span></div></li>{% endfor %}</ol>
+    <ol>{% for step, state in track %}<li><div><span>{{ step | step }}</span>{% if step != "CANCELLED" %}{% set state = "past" if step == "DISPATCHED" and state == "now" else state %}<span class="{{ state }}">{{ {"past": "Done", "now": "Now", "next": "Next"}[state] }}</span>{% endif %}</div></li>{% endfor %}</ol>
   </details>
   <dl class="now">
     {% if is_open %}

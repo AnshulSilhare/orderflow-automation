@@ -188,8 +188,15 @@ def test_the_closed_list_of_all_steps_says_the_same_as_the_line(client, number):
     line = re.findall(r'<li class="(\w+)[^"]*"[^>]*><span>([^<]+)', page.split('class="track"')[1].split("</ol>")[0])
     fold = re.search(r'<details class="fold all-steps"><summary>All steps</summary>\s*<ol>(.*?)</ol>', page, re.S)[1]  # closed: no "open"
     words = {"past": "Done", "now": "Now", "next": "Next"}
-    assert re.findall(r"<li><div><span>([^<]+)</span><span class=\"\w+\">([^<]+)</span></div></li>", fold) == [(name, words[state]) for state, name in line]
+    ends = {"Dispatched": words["next" if line[-1][0] == "next" else "past"], "Cancelled": ""}  # a finished order has no step of now
+    assert re.findall(r"<li><div><span>([^<]+)</span>(?:<span class=\"\w+\">([^<]+)</span>)?</div></li>", fold) == [(name, ends.get(name, words[state])) for state, name in line]
     assert "<a" not in fold and "<button" not in fold and (number != "SO-1053" or len(line) == 8)
+
+
+@pytest.mark.parametrize("number, end", [("SO-1001", '<span>Dispatched</span><span class="past">Done</span>'), ("SO-1014", "<span>Cancelled</span>")])
+def test_a_finished_order_has_no_step_of_now_in_the_list(client, number, end):
+    fold = opened(client, number).split("<summary>All steps</summary>")[1].split("</details>")[0]
+    assert f"<li><div>{end}</div></li></ol>" in fold and ">Now<" not in fold and ">Next<" not in fold
 
 
 def test_the_line_beside_the_role_is_short(client):

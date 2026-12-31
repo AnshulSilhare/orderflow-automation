@@ -29,6 +29,35 @@ ORDER_NO = re.compile(r"(?<![A-Z0-9])SO-[0-9]{1,12}(?![A-Z0-9])", re.IGNORECASE 
 # Excel puts a cell in quotes if it has a line break, and doubles the quotes inside. All other cells come as they are.
 CELL = re.compile(r'"((?:[^"]++|"")*+)"(?=[\t\n]|\Z)|([^\t\n]*+)')
 
+# Where the new message ends. Excel can lose the line breaks, so most patterns also work inside a line. There, a capital letter tells a
+# sign-off ("Regards, Asha") from normal words ("as regards payment").
+NAME = r"(?!SO-)(?:[A-Z]\.\s?)*[A-Z][\w'-]*(?=,?\s+[^a-z\s]|,?\s*\Z|\n)"  # looks like a name: the next word is not a small one
+SIGN_OFF = re.compile(rf"""
+    \b(?i:(?:many\s+)?(?:thanks|thank\s+you)\s*(?:&|/|\band\b)\s*(?:(?:with|best|warm|kind)\s+)*(?:regards|rgds))\b(?!\s+(?i:to)\b)
+  | \b(?i:(?:with\s+)?(?:best|warm|warmest|kind|kindest)\s+(?:regards|rgds))\b(?!\s+(?i:to)\b)
+  | (?<!\b(?i:as)\s)(?<!\b(?i:in)\s)\b(?:(?i:with)\s+)?(?:Regards|REGARDS|Rgds)\b(?!\s+(?:[a-z]|TO\b|SO-))
+  | \b(?i:yours\s+(?:sincerely|faithfully|truly))\b
+  | \bSincerely\b(?!\s+[a-z])
+  | (?:^|(?<=[.!?,]\s))(?:with\s+)?(?:regards|rgds|sincerely)(?=\s*(?:[,.!-]|\n|\Z))
+  | ^(?i:(?:many\s+)?thanks|thank\s+you)[\s,.!-]*$
+  | (?<=\S\s)(?:Many\s+[Tt]hanks|Thanks|Thank\s+[Yy]ou)(?:[,.!]*\s*\Z|[,.!]?\s+{NAME})
+  | ^(?:Many\s+[Tt]hanks|Thanks|Thank\s+[Yy]ou),\s+{NAME}
+  | ^--$ | (?<=\s)--(?:\Z|\s+{NAME})
+  | \b[Ss]ent\ from\ (?:my\ (?:[A-Z]|i[PO]|phone|mobile|smartphone|tablet|android)|Outlook\b|Mail\ for\b|Yahoo\b)
+  | \bGet\ Outlook\ for\b
+""", re.VERBOSE | re.MULTILINE)
+MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
+BLOCK = r"\*?\bFrom:[\s\S]{1,300}?\b(?:Sent|Date):"
+LINE = r"^_{3,}$|_{10,}|-{2,10}\s*(?i:Original\s+Message|Forwarded\s+message)\s*-{2,10}|\bBegin\s+forwarded\s+message:"
+DATE = rf"(?:[A-Z][a-z]+,?\s+)?(?:\d{{1,4}}[./-]\d|\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d)"  # also "Mon, 28 Dec"
+WROTE = rf"\bOn\s+(?=[\s\S]{{0,60}}?(?:\d:\d\d|\d{{4}}|/\d\d\b)){DATE}(?:(?![a-z]{{3}}[.!?]\s)[\s\S]){{0,250}}?\bwrote:"  # with a year or a time, inside one sentence
+OLDER = re.compile(rf"(?P<line>{LINE})|{BLOCK}|{WROTE}", re.MULTILINE)
+FORWARDED = re.compile(BLOCK)
+SUBJECT = re.compile(r"\bSubject:\*?[ ]?")
+REPLY, PREFIXES = re.compile(r"\s*re\s*:", re.IGNORECASE), re.compile(r"(?:\s*(?:re|fwd?)\s*:)*\s*", re.IGNORECASE)
+MORE_HEADERS = re.compile(r"(?:\n\*?(?:To|Cc|Bcc|Date|Sent|Reply-To|Importance|Priority|Attachments):[^\n]*)*")
+RECEIVERS = re.compile(r"\s*(?:(?:To|Cc):(?:[^@\n]{0,80}@\S{1,200}[,;]\s)*[^@\n]{0,80}@\S+\s*)*")
+
 
 @dataclass
 class Email:
@@ -77,11 +106,42 @@ def received_text(cell: str) -> str:
 
 def without_sender(text: str, sender: str) -> str:
     """Takes email addresses and the full name of the sender out of the text. A first name alone cannot be recognised."""
-    text = " ".join("[address removed]" if re.search(r"[^@]@[^@]*\.[^\W\d]{2}", word) else word for word in text.split(" "))
+    text = " ".join("[email removed]" if re.search(r"[^@]@[^@]*\.[^\W\d]{2}", word) else word for word in text.split(" "))
     name = clean(sender.split("<")[0]).strip("\"' ")
     if len(name) > 2 and "@" not in name:
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "[name removed]", text, flags=re.IGNORECASE)
     return text
+
+
+def after_the_block(text: str, subject: str) -> str:
+    """The forwarded message: what stands after the From, Sent, To and Subject lines. Empty if they are not there."""
+    block = FORWARDED.match(text)
+    title = SUBJECT.search(text, 0, 5000) if block else None
+    if not title:
+        return ""
+    if "\n" in text[:title.start()]:
+        end = text.find("\n", title.end())
+        return text[MORE_HEADERS.match(text, end).end():] if end >= 0 else ""
+    # The line breaks are lost, so only the subject of this email can tell where the Subject line ends
+    text, own = text[title.end():], subject[PREFIXES.match(subject).end():]
+    same = re.compile(re.escape(own), re.IGNORECASE).match(text, PREFIXES.match(text).end()) if own else None
+    return text[RECEIVERS.match(text, same.end()).end():] if same else text
+
+
+def new_message(message: str, subject: str) -> str:
+    """Only the new words of an email: without the sign-off, the signature and the older emails below."""
+    text = "\n".join(filter(None, map(clean, message.splitlines())))
+    for _ in range(10):  # a forward can hold another forward
+        older = OLDER.search(text)
+        above = text[:older.start()] if older else text
+        sign_off = SIGN_OFF.search(above)
+        above = clean(above[:sign_off.start()] if sign_off else above)
+        if any(c.isalnum() for c in above):
+            return above
+        if not older or REPLY.match(subject):
+            return ""
+        text = after_the_block(text[older.end() if older["line"] else older.start():].lstrip(), subject)
+    return ""
 
 
 def read(pasted: str) -> list[Email]:
@@ -99,10 +159,9 @@ def read(pasted: str) -> list[Email]:
         when = received_text(received)
         if not re.search(r"\d", when) or "@" in when or len(when) > 40:
             raise Refused(f"Row {line} has no date in the first column. Copy all {len(COLUMNS)} columns. If Excel shows ####, make the column wider first. Nothing was changed.")
-        subject, message = clean(subject), clean(message)
+        subject, new, message = clean(subject), new_message(message, clean(subject)), clean(message)
         numbers = next(filter(None, (ORDER_NO.findall(part) for part in (subject, message))), [])  # the message only if the subject has none
-        words = message if any(c.isalnum() for c in message) else subject
-        emails.append(Email(list(dict.fromkeys(number.upper() for number in numbers)), f"Received {when}. {without_sender(words, sender)}"))
+        emails.append(Email(list(dict.fromkeys(number.upper() for number in numbers)), f"Received {when}. {without_sender(new or subject, sender)}"))
     if len(emails) > MAX_ROWS:
         raise Refused(f"Paste {MAX_ROWS} rows at most. Nothing was changed.")
     if not emails:

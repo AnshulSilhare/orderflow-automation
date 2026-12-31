@@ -1,4 +1,5 @@
 """Checks for Email updates: rows pasted from Excel, the result of each email, saving, double saving and text that is not trusted."""
+import html
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -222,9 +223,9 @@ def test_html_in_an_email_is_only_text(client, db):
 
 
 def test_the_sender_is_not_saved(client, db):
-    send(client, "add", row("Truck late. Regards, ASHA  Demo, asha@example.com (ravi.k@mail.example.co.in) <mailto:asha@example.com> rate @ 5.50 a@5.5"))
+    send(client, "add", row("Truck late, says ASHA  Demo, asha@example.com (ravi.k@mail.example.co.in) <mailto:asha@example.com> rate @ 5.50 a@5.5"))
     note, = mail_notes(db)
-    assert note.text == "Received 28 Dec 2026, 10:15. Truck late. Regards, [name removed], [address removed] [address removed] [address removed] rate @ 5.50 a@5.5"
+    assert note.text == "Received 28 Dec 2026, 10:15. Truck late, says [name removed], [email removed] [email removed] [email removed] rate @ 5.50 a@5.5"
     assert "asha" not in client.get("/orders/SO-1048").text.casefold()
 
 
@@ -238,6 +239,99 @@ def test_a_trick_email_moves_nothing(client, db):
 def test_invisible_characters_are_removed(client, db, message):
     assert shown(send(client, "add", row(message, subject="SO-\u200b1048\x00"))) == [ADDED]
     assert mail_notes(db)[0].text == "Received 28 Dec 2026, 10:15. Truck late"
+
+
+# Only the new message is saved. All names are made up
+SIGNATURE = "Asha Demo\nTransport Desk\nDemo Logistics\n+91 00000 00000"
+OUTLOOK = "From: Ravi Sample <ravi@example.com>\nSent: Monday, December 28, 2026 9:05 AM\nTo: Asha Demo <asha@example.com>; Mina Test <mina@example.com>\nCc: Desk Test <desk@example.com>\nSubject: SO-1048 delayed\n\n"
+GMAIL = "---------- Forwarded message ---------\nFrom: Ravi Sample <ravi@example.com>\nDate: Mon, 28 Dec 2026 at 09:05\nSubject: SO-1048 delayed\nTo: Asha Demo <asha@example.com>\n\n"
+WROTE = "On Mon, 28 Dec 2026 at 09:05, Ravi Sample <ravi@example.com> wrote:\n"
+
+
+def saved_text(message, subject="SO-1048", sender="desk@example.com"):
+    """The words of the note. The sender is only an email address, as Power Automate gives it."""
+    return emails.read(row(message, subject=subject, sender=sender))[0].text.removeprefix("Received 28 Dec 2026, 10:15. ")
+
+
+def both(message):
+    """The message as it was written, and after the line breaks are lost."""
+    return [message, " ".join(message.split())]
+
+
+@pytest.mark.parametrize("sign_off", ["Regards", "Regards,", "REGARDS", "Thanks & Regards", "Thanks and regards,", "thanks & regards", "Best regards,", "Warm regards", "Warm Regards,", "With best regards,",
+                                      "Kind regards", "Sincerely,", "Yours sincerely,", "Thanks", "Thanks,", "Many thanks,", "Thank you,", "--", "Sent from my iPhone", "Sent from my Galaxy", "Get Outlook for Android<https://example.com>"])
+def test_a_signature_is_cut(sign_off):
+    for message in both(f"Truck is late.\n\n{sign_off}\n{SIGNATURE}"):
+        assert saved_text(message) == "Truck is late."
+
+
+@pytest.mark.parametrize("message", ["Truck is late. regards, asha", "Truck is late Regards Asha Demo", "Truck is late. Thanks & regards asha", "Truck is late. Thanks, Asha Demo", "Truck is late. Thanks. Asha Demo", "Truck is late. Thank You Asha Demo", "Truck is late.\nregards\nasha", "Truck is late.\nRegards, A. Demo"])
+def test_a_sign_off_and_a_name_on_one_line(message):
+    assert saved_text(message).rstrip(".") == "Truck is late"
+
+
+@pytest.mark.parametrize("message", ["As regards payment, the cheque is late", "Customer called as regards payment", "With regards to the payment, please wait", "In regards to SO-1048 the truck is late", "Regards SO-1048, the truck is late",
+                                     "Thanks for the update, truck is late", "Thanks, the truck is here", "Give my best regards to the driver, he is late", "Truck late -- driver is ill", "We sincerely want this today", "Goods were sent from my depot late",
+                                     "On Monday the customer wrote: wrong item", "On 28 Dec the customer wrote: wrong item", "Unloading From: 3 pm To: 5 pm", "On 28 Dec the truck broke down. The customer wrote: send it tomorrow"])
+def test_normal_words_are_not_cut(message):
+    assert saved_text(message) == message
+
+
+@pytest.mark.parametrize("older", ["_" * 32 + "\n" + OUTLOOK, "-----Original Message-----\n" + OUTLOOK, OUTLOOK, GMAIL, WROTE, "On 28/12/2026 09:05, Ravi Sample wrote:\n", WROTE.replace("Ravi", "\nRavi"), OUTLOOK.replace("From:", "*From:*").replace("Sent:", "*Sent:*")])
+def test_the_older_email_below_is_cut(older):
+    for subject in ("RE: SO-1048 delayed", "SO-1048 delayed", "FW: SO-1048 delayed"):
+        for signature in ("", f"Regards,\n{SIGNATURE}\n"):
+            for message in both(f"Truck comes at 5 pm\n{signature}{older}Old words\nRegards\nRavi Sample"):
+                assert saved_text(message, subject) == "Truck comes at 5 pm"
+
+
+@pytest.mark.parametrize("block", [OUTLOOK, "_" * 32 + "\n" + OUTLOOK, "-----Original Message-----\n" + OUTLOOK, GMAIL, "Begin forwarded message:\n" + GMAIL.split("\n", 1)[1], GMAIL + OUTLOOK])
+def test_a_forward_keeps_the_text_after_the_subject_line(block):
+    for above in ("", f"Regards,\n{SIGNATURE}\n", f"Thanks,\n{SIGNATURE}\n"):
+        for message in both(f"{above}{block}Truck has a puncture\nThanks & Regards\nRavi Sample\nManager"):
+            assert saved_text(message, "FW: SO-1048 delayed") == "Truck has a puncture"
+
+
+def test_the_subject_is_used_if_nothing_is_left():
+    for message in ["", "Regards,\n" + SIGNATURE, "Sent from my iPhone", OUTLOOK + "Old words", WROTE + "Old words"]:
+        for text in both(message):
+            assert saved_text(text, "RE: SO-1048 truck broke down") == "RE: SO-1048 truck broke down"
+    assert saved_text(WROTE + "Old words", "FW: SO-1048") == "FW: SO-1048"
+
+
+def test_a_removed_email_address_is_not_an_order_error():
+    text = saved_text("Ask ravi@example.com about it")
+    assert text == "Ask [email removed] about it" and ai_reason.by_keywords([text]).reason_code == "UNCLEAR"
+
+
+def test_the_order_number_is_found_in_the_full_message(db):
+    """Also in the part that is not saved, and two different numbers are still two."""
+    for part in ("Regards,\nAsha Demo\nSO-1048", f"{WROTE}About SO-1048"):
+        email, = emails.check(db, emails.read(row("Truck is late\n" + part, subject="Late")))
+        assert (email.number, email.result) == ("SO-1048", READY) and email.text.endswith(". Truck is late")
+    assert results(db, row(f"About SO-1048\n{WROTE}About SO-1049", subject="Late")) == [MANY_NUMBERS]
+
+
+def test_the_check_page_shows_exactly_the_saved_text(client, db):
+    rows = [row(f"Truck is late.\nCall ravi@example.com\n\nRegards,\n{SIGNATURE}"), row(OUTLOOK + "Tempo has a puncture\nThanks\nRavi Sample", subject="FW: SO-1049 delayed"), row("Regards,\n" + SIGNATURE, subject="SO-1050 is late")]
+    def texts(page):
+        return re.findall(r"<div><p>([^<]*)</p></div>", page.text.split('id="result"')[1].split("</ol>")[0])
+    checked = send(client, "check", *rows)
+    assert shown(checked) == [READY] * 3
+    hidden = html.unescape(re.search(r'name="text" value="([^"]*)"', checked.text)[1])
+    added = send(client, "add", hidden)
+    assert texts(checked) == texts(added) == [note.text for note in mail_notes(db)] == [
+        "Received 28 Dec 2026, 10:15. Truck is late. Call [email removed]", "Received 28 Dec 2026, 10:15. Tempo has a puncture", "Received 28 Dec 2026, 10:15. SO-1050 is late"]
+
+
+def test_a_transport_desk_in_the_signature_is_not_a_reason(client, db):
+    for message in both(f"Party wants delivery after the weekend\n\nRegards,\n{SIGNATURE}"):
+        text = saved_text(message)
+        assert text == "Party wants delivery after the weekend" and ai_reason.by_keywords([text]).reason_code == "CUSTOMER_REQUEST"
+    send(client, "add", row(message, subject="SO-1055", sender="desk@example.com"))
+    client.post("/orders/SO-1055/suggest", data={"visit": get(db, "SO-1055").steps[-1].id})
+    page = client.get("/orders/SO-1055").text
+    assert "Customer request" in page and "Transport Desk" not in page and "Asha" not in page
 
 
 # How Excel copies cells
@@ -285,7 +379,9 @@ def test_twenty_rows_at_most(client, db):
         assert page.status_code == 400 and "20 rows at most" in page.text and not mail_notes(db)
 
 
-@pytest.mark.parametrize("pasted", ['"' * 199_000, '"a\t' * 60_000, "\n" * 199_000, row("a" * 190_000), row("@" * 190_000), row("SO-" * 60_000), row("<" * 190_000, sender="<" * 5000), row("x", sender="x" * 190_000)])
+@pytest.mark.parametrize("pasted", ['"' * 199_000, '"a\t' * 60_000, "\n" * 199_000, row("a" * 190_000), row("@" * 190_000), row("SO-" * 60_000), row("<" * 190_000, sender="<" * 5000), row("x", sender="x" * 190_000),
+                                    *[row(part * (190_000 // len(part)), subject="FW: x") for part in ("On 28 Dec ", "From: ", "From: a Date: b Subject: x ", "From: a\nDate: b\nSubject: x\n", "Regards ", "thanks & ", "with best ", "A.", "-- A", "Thanks A", "-", "_", "To: a@b, ", "re:")],
+                                    row("From: a Date: b Subject: x " + "To: a@b, " * 20_000, subject="FW: x")])
 def test_a_strange_text_does_not_block_the_app(pasted):
     start = datetime.now()
     try:

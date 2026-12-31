@@ -420,6 +420,7 @@ a:active, button:active, summary:active, .jobs li:active { transition: none; } /
   .fold > summary, .reset summary { padding: 12px; }
   .back, .urgent a, .work a, .todo .panel-head a { display: inline-flex; align-items: center; min-height: 44px; }
   .jobs a { min-height: 0; } /* the whole row can be clicked */
+  .mails a { margin: -12px 0; } /* easy to tap, and still on one line with the message */
   .todo .panel-head a { margin: -10px 0; } /* easy to tap, and the heading stays as high as before */
   .board { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .col + .col { border-left: 0; }

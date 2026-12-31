@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Email updates{% endblock %}
+{% block here %}{% endblock %}
+{% block here_mail %} aria-current="page"{% endblock %}
+
+{% block main %}
+<header class="head">
+  <div>
+    <h1>Email updates</h1>
+    <p>Paste delay emails from Excel. Each email becomes a note on its order. No order moves.</p>
+  </div>
+</header>
+
+{% if refused %}<p class="msg bad" role="alert">{{ refused }}</p>{% endif %}
+{% if saved and ready %}<div class="msg after" role="status">{{ icon("done") }}<p>{{ ready | length }} {{ "email is now a note" if ready | length == 1 else "emails are now notes" }}. Open the order to read it: {% for number in ready | map(attribute="number") | unique %}<a href="/orders/{{ number }}#notes">{{ number }}</a>{{ ", " if not loop.last }}{% endfor %}</p></div>
+{% elif saved %}<p class="msg" role="status">No email was ready, so nothing was added.</p>{% endif %}
+
+{% if found %}
+<section class="panel todo" id="result">
+  <div class="panel-head"><div><h2>{{ "Result" if saved else "Check the result" }}</h2>{% if not saved %}<p class="small muted">{{ ready | length }} of {{ found | length }} ready. Nothing is saved yet</p>{% endif %}</div></div>
+  <ol class="work mails">
+    {% for email in found %}
+    <li>
+      <div>{% if email.order %}<a href="/orders/{{ email.number }}">{{ email.number }}</a>{% else %}{% for number in email.numbers[:3] %}<b>{{ number }}</b>{% else %}<b>No number</b>{% endfor %}{% if email.numbers | length > 3 %}<span class="muted">and more</span>{% endif %}{% endif %}</div>
+      <div><p>{{ email.text if email.text | length <= max_note else email.text[:200] ~ "..." }}</p></div>
+      <div><span class="st {{ tones.get(email.result, "wait") }}">{{ email.result }}</span>{% if email.result == "Too long" %}<span class="muted">{{ email.text | length }} characters, {{ max_note }} at most</span>{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if ready and not saved %}
+  <div class="block">
+    {% if role %}
+    <form method="post" action="/email-updates"><input type="hidden" name="text" value="{{ pasted }}"><button class="btn main" name="action" value="add">Add to orders</button></form>
+    {% else %}<p>You are only looking around, so you cannot save. Choose a role at the top, then paste the rows again.</p>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel todo" id="paste">
+  <div class="panel-head"><h2>Paste from Excel</h2></div>
+  <div class="block">
+    <form method="post" action="/email-updates">
+      <div class="field"><label for="rows">Rows from Excel</label><textarea id="rows" name="text" rows="6" required autocomplete="off" spellcheck="false" aria-describedby="rows-help rows-care">
+{{ "" if saved else pasted }}</textarea>
+      <p class="small muted" id="rows-help">Copy all 5 columns: {{ columns | join(", ") }}. {{ max_rows }} rows at most, with or without the heading.</p></div>
+      <p class="small muted" id="rows-care"><b>Dummy data only.</b> Everyone with this demo can read the notes, and they can be sent to Google Gemini. The From column is not saved.</p>
+      <button class="btn main" name="action" value="check">Check</button>
+    </form>
+    <form method="post" action="/email-updates"><button class="btn" name="action" value="sample">Try a sample</button></form>
+  </div>
+</section>
+{% endblock %}

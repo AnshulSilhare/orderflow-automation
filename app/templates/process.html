@@ -52,6 +52,7 @@
     {{ picture(after, "tip-3") }}{{ picture(after_small, "tip-4") }}
     <ol class="map-list">{% for box in after.boxes if box.no %}<li><b>{{ box.name }}</b><span class="muted">{{ box.lane }}, {{ box.limit }}</span><span>{% for words, to in ways[box.code] %}{{ words ~ ": " if words else "Then: " }}{{ to }}. {% endfor %}</span></li>{% endfor %}</ol>
     <p class="small">{{ cancel_rule }}</p>
+    <p class="small">Delay emails are caught by Power Automate and pasted into <a href="/email-updates">Email updates</a> by a person. They are not connected automatically.</p>
   </div>
 </section>
 

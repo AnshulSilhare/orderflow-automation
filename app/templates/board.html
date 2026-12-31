@@ -77,11 +77,13 @@
   <div class="done">
     <section data-steps="DISPATCHED">
       <h3>Dispatched <span>{{ dispatched | length }}</span></h3>
-      <div class="grid">
-        {% for order, was_late in dispatched %}
+      {% macro sent(orders) %}<div class="grid">
+        {% for order, was_late in orders %}
         <a class="card small-card" href="/orders/{{ order.order_no }}"><b>{{ order.order_no }}</b><span>{{ order.customer.name }}</span><span class="muted">{{ order.steps[-1].finished_at | day }}, {{ order.value | rupees }}</span><span class="st hollow {{ 'act' if was_late else 'good' }}">{{ 'After promised date' if was_late else 'On time' }}</span></a>
         {% endfor %}
-      </div>
+      </div>{% endmacro %}
+      {{ sent(dispatched[:10]) }}
+      {% if dispatched | length > 10 %}<details class="fold"><summary>Show older orders</summary>{{ sent(dispatched[10:]) }}</details>{% endif %}
     </section>
     <section data-steps="CANCELLED">
       <h3>Cancelled <span>{{ cancelled | length }}</span></h3>

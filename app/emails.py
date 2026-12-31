@@ -4,8 +4,10 @@ Power Automate catches the delay emails and writes them to an Excel table. A per
 The pasted text is not trusted. The order number is found with a fixed pattern, never by AI, and nothing here moves an order.
 """
 import re
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import islice
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import selectinload
@@ -29,33 +31,48 @@ ORDER_NO = re.compile(r"(?<![A-Z0-9])SO-[0-9]{1,12}(?![A-Z0-9])", re.IGNORECASE 
 # Excel puts a cell in quotes if it has a line break, and doubles the quotes inside. All other cells come as they are.
 CELL = re.compile(r'"((?:[^"]++|"")*+)"(?=[\t\n]|\Z)|([^\t\n]*+)')
 
-# Where the new message ends. Excel can lose the line breaks, so most patterns also work inside a line. There, a capital letter tells a
-# sign-off ("Regards, Asha") from normal words ("as regards payment").
-NAME = r"(?!SO-)(?:[A-Z]\.\s?)*[A-Z][\w'-]*(?=,?\s+[^a-z\s]|,?\s*\Z|\n)"  # looks like a name: the next word is not a small one
-SIGN_OFF = re.compile(rf"""
-    \b(?i:(?:many\s+)?(?:thanks|thank\s+you)\s*(?:&|/|\band\b)\s*(?:(?:with|best|warm|kind)\s+)*(?:regards|rgds))\b(?!\s+(?i:to)\b)
-  | \b(?i:(?:with\s+)?(?:best|warm|warmest|kind|kindest)\s+(?:regards|rgds))\b(?!\s+(?i:to)\b)
-  | (?<!\b(?i:as)\s)(?<!\b(?i:in)\s)\b(?:(?i:with)\s+)?(?:Regards|REGARDS|Rgds)\b(?!\s+(?:[a-z]|TO\b|SO-))
-  | \b(?i:yours\s+(?:sincerely|faithfully|truly))\b
-  | \bSincerely\b(?!\s+[a-z])
-  | (?:^|(?<=[.!?,]\s))(?:with\s+)?(?:regards|rgds|sincerely)(?=\s*(?:[,.!-]|\n|\Z))
-  | ^(?i:(?:many\s+)?thanks|thank\s+you)[\s,.!-]*$
-  | (?<=\S\s)(?:Many\s+[Tt]hanks|Thanks|Thank\s+[Yy]ou)(?:[,.!]*\s*\Z|[,.!]?\s+{NAME})
-  | ^(?:Many\s+[Tt]hanks|Thanks|Thank\s+[Yy]ou),\s+{NAME}
-  | ^--$ | (?<=\s)--(?:\Z|\s+{NAME})
-  | \b[Ss]ent\ from\ (?:my\ (?:[A-Z]|i[PO]|phone|mobile|smartphone|tablet|android)|Outlook\b|Mail\ for\b|Yahoo\b)
-  | \bGet\ Outlook\ for\b
+# Where the new message ends. Losing real text is worse than keeping a name, so if it is not clear, the text stays.
+# alone: a line with nothing else. All others can also stand inside a line, because Excel can lose the line breaks. See closes().
+SIGN_OFF = re.compile(r"""
+    (?P<alone>^(?i:(?:(?:many|with)\ )?thanks|thanks\ (?:a\ lot|again)|thank\ you(?:\ (?:so|very)\ much)?|(?:with\ )?(?:regards|rgds)|sincerely|warmly|best|cheers
+        |dhanyav?w?aa?d|सादर|धन्यवाद)[ ,.!।-]*$ | ^--$)
+  | (?P<device>\b[Ss]ent\ from\ (?:my\ (?:[A-Z][\w-]*|i[PO]\w+|phone|mobile|smartphone|tablet|android)|Outlook|Mail|Yahoo\ Mail)\b
+        (?:\ (?:for\ \w+|on\ Android|Galaxy|Android|smartphone|phone|mobile|tablet|device)\b)*[.]?
+        |\bGet\ Outlook\ for\ \w+\ ?(?:<[^>\s]*>|\(http[^)\s]*\)|http\S*)?)
+  | (?P<regards>\b(?i:(?:many\s+)?(?:thanks|thank\s+you)\s*(?:&|/|\band\b)\s*(?:(?:with|best|warm|kind)\s+)*(?:regards|rgds)
+        |(?:with\s+)?(?:best|warm|warmest|kind|kindest)\s+(?:regards|rgds)|yours\s+(?:sincerely|faithfully|truly))\b
+        |(?<!\b(?i:as)\s)(?<!\b(?i:in)\s)\b(?:(?i:with)\s+)?(?:Regards|REGARDS|Rgds|RGDS|Sincerely)\b)
+  | (?P<small>(?<!\bas\s)(?<!\bin\s)\b(?:with\s+)?(?:regards|rgds|sincerely)\b)
+  | (?P<thanks>\b(?:(?:Many|With)\s+[Tt]hanks|Thanks(?:\s+(?:a\s+lot|again))?|Thank\s+[Yy]ou(?:\s+(?:so|very)\s+much)?)\b)
+  | (?P<small_thanks>(?<!\b(?i:no)\s)\bthanks\b)
+  | (?P<dash>(?<=\s)--(?=\s|\Z))
 """, re.VERBOSE | re.MULTILINE)
+PHONE = r"(?<!\w)(?!\d{1,4}[-/.]\d{1,2}[-/.]\d)\+?\(?\d[\d ()/-]{6,20}\d(?!\w)"
+CONTACT = re.compile(rf"{PHONE}|\S+@\S+|\bwww\.\S+|\bhttps?:\S+")
+ONE_WORD = re.compile(rf"([^\s\d.,;:!?@<>()/-]{{2,40}})[.,]?\s*(?:{PHONE})?[.]?")
+SMALL_WORD = re.compile(r"(?<![\w.'-])(?!(?:of|and|mob|mobile|ph|phone|tel|cell|email|contact)\b)[a-z]{2,}")
+# A text that starts with one of these is not a name, also in capital letters
+NO_NAME = re.compile(r"""(?:the|this|that|these|we|our|your|you|it|is|are|to|for|on|as|please|pls|kindly|payment|paid|truck|vehicle|driver|tempo|lorry|gaadi|puncture|breakdown
+    |delay(?:ed)?|deliver(?:y|ed)|late|stock|material|goods|items?|wrong|missing|short|party|reached|reaching|received|done|noted|not|no|yes|ok|okay|will|can|now|today|tomorrow|still|also|but
+    |new|wait|hold|call|send|sent|pending|update|invoice|cheque|address)\b""", re.VERBOSE | re.IGNORECASE)
+SURE = re.compile(r"--|.*(?:regards|rgds|sincerely|yours)", re.IGNORECASE | re.DOTALL)
+GREETING = re.compile(r"(?i:hi|hello|dear|respected|namaste|good (?:morning|afternoon|evening|day))(?: (?:[A-Z][\w.]*|all|team|sir|madam|ji|everyone))*[ ,.!-]*")
+
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
-BLOCK = r"\*?\bFrom:[\s\S]{1,300}?\b(?:Sent|Date):"
-LINE = r"^_{3,}$|_{10,}|-{2,10}\s*(?i:Original\s+Message|Forwarded\s+message)\s*-{2,10}|\bBegin\s+forwarded\s+message:"
+LINE = r"(?:^_{3,}$|_{10,}|-{2,10}\s*(?i:Original\s+Message|Forwarded\s+message)\s*-{2,10}|\bBegin\s+forwarded\s+message:)"
 DATE = rf"(?:[A-Z][a-z]+,?\s+)?(?:\d{{1,4}}[./-]\d|\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d)"  # also "Mon, 28 Dec"
 WROTE = rf"\bOn\s+(?=[\s\S]{{0,60}}?(?:\d:\d\d|\d{{4}}|/\d\d\b)){DATE}(?:(?![a-z]{{3}}[.!?]\s)[\s\S]){{0,250}}?\bwrote:"  # with a year or a time, inside one sentence
-OLDER = re.compile(rf"(?P<line>{LINE})|{BLOCK}|{WROTE}", re.MULTILINE)
-FORWARDED = re.compile(BLOCK)
-SUBJECT = re.compile(r"\bSubject:\*?[ ]?")
+OLDER = re.compile(rf"(?P<line>{LINE})|{WROTE}", re.MULTILINE)
+QUOTED = re.compile(rf"(?:(?:{LINE}|{WROTE})\n(?=>))|^>.*\n?", re.MULTILINE)  # the lines with ">", and the line that announces them
+# In small letters only at the start of a line, because "from: Pune" can be normal text
+FROM = re.compile(r"\*?\bFrom:|^\*?(?i:from):", re.MULTILINE)
+SENT = re.compile(r"\b(?:Sent|Date):|^\*?(?i:sent|date):", re.MULTILINE)
+SUBJECT = re.compile(r"\bSubject:\*?[ ]?|^\*?(?i:subject):\*?[ ]?", re.MULTILINE)
+MANY = 200  # no real email has so many sign-offs or From lines. It keeps a strange large paste fast
+NEAR, FAR = 300, 3000  # the longest way from "From:" to "Sent:". The long one only if a Subject line belongs to it
+HEADER = re.compile(r"\*?(?:from|to|cc|bcc|date|sent|subject|reply-to|importance|priority|attachments):|.*[@;<]", re.IGNORECASE)
 REPLY, PREFIXES = re.compile(r"\s*re\s*:", re.IGNORECASE), re.compile(r"(?:\s*(?:re|fwd?)\s*:)*\s*", re.IGNORECASE)
-MORE_HEADERS = re.compile(r"(?:\n\*?(?:To|Cc|Bcc|Date|Sent|Reply-To|Importance|Priority|Attachments):[^\n]*)*")
+MORE_HEADERS = re.compile(r"(?:\n\*?(?:To|Cc|Bcc|Date|Sent|Reply-To|Importance|Priority|Attachments):[^\n]*)*", re.IGNORECASE)
 RECEIVERS = re.compile(r"\s*(?:(?:To|Cc):(?:[^@\n]{0,80}@\S{1,200}[,;]\s)*[^@\n]{0,80}@\S+\s*)*")
 
 
@@ -113,14 +130,81 @@ def without_sender(text: str, sender: str) -> str:
     return text
 
 
+def has_words(text: str) -> bool:
+    return any(c.isalnum() for c in text)
+
+
+def like_a_name(text: str) -> bool:
+    """A name and a job title: it starts with a capital letter and has no word in small letters."""
+    text = CONTACT.split(text, maxsplit=1)[0].lstrip(" ,.!-")
+    return bool(re.match(r"[A-Z][^\W\d]*(?![\w])", text)) and not NO_NAME.match(text) and not SMALL_WORD.search(text)
+
+
+def closes(text: str, found: re.Match) -> bool:
+    """True if these words really are a sign-off here, and not a part of a sentence."""
+    kind, after = found.lastgroup, text[found.end():found.end() + 300]
+    if kind in ("alone", "device"):
+        return True
+    line = after.split("\n")[0]
+    rest = line.strip(" ,.!-")
+    if not rest:
+        return kind in ("regards", "thanks", "dash") or (kind == "small" and text[:found.start()].rstrip(" ").endswith((".", "!", "?", ",", "\n")))
+    one = ONE_WORD.fullmatch(" ".join(after.lstrip(" ,.!-").split())) if len(after) < 300 else None
+    if one and not NO_NAME.match(one[1]) and kind != "dash":  # "thanks asha" at the very end
+        return kind != "small" or line.startswith(",")
+    if kind in ("small", "small_thanks") or not like_a_name(rest):
+        return False
+    return kind == "regards" or (kind == "thanks" and line[0] not in ".!") or bool(CONTACT.search(rest))
+
+
+def own_words(text: str) -> tuple[str, bool]:
+    """The text above the sign-off. If nothing stands above it, the text below, and False if that could also be only a name."""
+    start, last = 0, None
+    for found in [*islice(SIGN_OFF.finditer(text), MANY), None]:
+        if found and not closes(text, found):
+            continue
+        part = text[start:found.start() if found else len(text)].strip(" \n,.!-" if last else " \n")
+        words = clean(part)
+        if has_words(words) and not (found and not last and GREETING.fullmatch(words)):
+            if not last:
+                return words, True
+            one, others = ONE_WORD.fullmatch(words), CONTACT.sub("", words)  # others: without phone numbers and addresses
+            if has_words(others) and (NO_NAME.match(words) or not (one or like_a_name(part.split("\n")[0]))):
+                return clean(text[start:found.start() if found else len(text)]).lstrip(" ,.!-"), True
+            # After "Thanks" there can be a short message. After "Regards", or with a phone number, it is a signature
+            if not (SURE.match(last[0]) or others != words) or (not one and SMALL_WORD.search(others)):
+                return words, False
+        if found:
+            start, last = found.end(), found
+    return "", True
+
+
+def find_older(text: str) -> tuple[int, int] | None:
+    """Where the older email starts, and where its From block can start."""
+    line = OLDER.search(text)
+    sent, subjects = ([m.start() for m in pattern.finditer(text)] for pattern in (SENT, SUBJECT))
+    for block in islice(FROM.finditer(text, 0, line.start() if line else len(text)), MANY):
+        start, end = block.start(), block.end()
+        at = bisect_left(sent, end)
+        if at == len(sent):
+            break
+        way, title = sent[at] - end, bisect_left(subjects, end)
+        between = text[end:sent[at]] if way <= FAR else ""
+        if way > FAR or (way > NEAR and (title == len(subjects) or subjects[title] - end > 2 * FAR)):
+            continue
+        if (start == 0 or text[start - 1] == "\n") and not all(HEADER.match(part) for part in between.split("\n")[1:] if part):
+            continue  # normal lines stand between them
+        return start, start
+    return (line.start(), line.end() if line["line"] else line.start()) if line else None
+
+
 def after_the_block(text: str, subject: str) -> str:
     """The forwarded message: what stands after the From, Sent, To and Subject lines. Empty if they are not there."""
-    block = FORWARDED.match(text)
-    title = SUBJECT.search(text, 0, 5000) if block else None
-    if not title:
+    if (find_older(text) or (1,))[0] != 0 or not FROM.match(text):
         return ""
-    if "\n" in text[:title.start()]:
-        end = text.find("\n", title.end())
+    title = SUBJECT.search(text, 0, 3 * FAR)
+    if not title or "\n" in text[:title.start()]:
+        end = text.find("\n", title.end() if title else 0)
         return text[MORE_HEADERS.match(text, end).end():] if end >= 0 else ""
     # The line breaks are lost, so only the subject of this email can tell where the Subject line ends
     text, own = text[title.end():], subject[PREFIXES.match(subject).end():]
@@ -128,20 +212,34 @@ def after_the_block(text: str, subject: str) -> str:
     return text[RECEIVERS.match(text, same.end()).end():] if same else text
 
 
-def new_message(message: str, subject: str) -> str:
-    """Only the new words of an email: without the sign-off, the signature and the older emails below."""
-    text = "\n".join(filter(None, map(clean, message.splitlines())))
+def without_older(text: str, subject: str) -> str:
+    unclear = []  # it could be a name or a short message, so it is kept, together with the forwarded text or the subject
     for _ in range(10):  # a forward can hold another forward
-        older = OLDER.search(text)
-        above = text[:older.start()] if older else text
-        sign_off = SIGN_OFF.search(above)
-        above = clean(above[:sign_off.start()] if sign_off else above)
-        if any(c.isalnum() for c in above):
-            return above
-        if not older or REPLY.match(subject):
-            return ""
-        text = after_the_block(text[older.end() if older["line"] else older.start():].lstrip(), subject)
-    return ""
+        older = find_older(text)
+        words, clear = own_words(text[:older[0]] if older else text)
+        if words and clear and not (older and GREETING.fullmatch(words)):
+            return " ".join([*unclear, words])
+        unclear += [words] if words and not clear else []
+        if not older:
+            break
+        line, text = text[older[0]:older[1]], text[older[1]:].lstrip()
+        if line.startswith("_") and (find_older(text) or (1,))[0] != 0:
+            continue  # only a line at the top, without an older email below
+        if REPLY.match(subject):
+            break
+        text = after_the_block(text, subject)
+    return " ".join([subject, *unclear]) if unclear else ""
+
+
+def new_message(message: str, subject: str) -> str:
+    """Only the new words of an email: without the sign-off, the signature and the older emails. Empty if nothing is left."""
+    text = "\n".join(filter(None, map(clean, message.splitlines())))
+    if "\n" not in text or not re.search("^>", text, re.MULTILINE):
+        return without_older(text, subject)
+    words = without_older(QUOTED.sub("", text), subject)
+    if not words and not REPLY.match(subject):  # a forward can have ">" on every line
+        words = without_older(re.sub("^[> ]+", "", text, flags=re.MULTILINE), subject)
+    return words
 
 
 def read(pasted: str) -> list[Email]:

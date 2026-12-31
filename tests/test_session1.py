@@ -170,6 +170,25 @@ def test_board_shows_60_orders_in_the_right_columns(client, db):
         assert numbers and all(step[n] in group.split() for n in numbers)
 
 
+def test_older_dispatched_orders_are_in_a_closed_fold(client, db):
+    page = client.get("/").text
+    sent = sorted((o for o in db.scalars(select(Order)) if o.current_step == DISPATCHED), key=lambda o: o.steps[-1].finished_at, reverse=True)
+    part = page.split('data-steps="DISPATCHED"')[1].split("</section>")[0]
+    newest, older = part.split('<details class="fold"><summary>Show older orders</summary>')  # closed: no "open"
+    numbers = [re.findall(r'href="/orders/(SO-\d+)"', text) for text in (newest, older)]
+    assert numbers == [[o.order_no for o in sent[:10]], [o.order_no for o in sent[10:]]] and numbers[1]
+    assert f"<h3>Dispatched <span>{len(sent)}</span></h3>" in part and f"<span>Dispatched</span><b>{len(sent)}</b>" in page, "the counts are of all"
+
+
+def test_no_fold_with_ten_dispatched_orders(client, db):
+    sent = [o for o in db.scalars(select(Order)) if o.current_step == DISPATCHED]
+    for order in sent[10:]:
+        order.current_step = CANCELLED
+    db.commit()
+    page = client.get("/").text
+    assert "Show older orders" not in page and len(cards(page)["DISPATCHED"]) == 10
+
+
 def test_filters(client, db):
     logs = {o.order_no: o.steps[-1] for o in db.scalars(select(Order).where(Order.current_step.in_(STEPS)))}
     shown = lambda url: {n for v in cards(client.get(url).text).values() for n in v}

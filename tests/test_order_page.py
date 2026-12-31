@@ -61,7 +61,7 @@ def test_the_information_comes_before_the_actions(client, number):
 def test_long_parts_open_with_a_toggle_and_are_closed_at_first(client):
     page = opened(client, "SO-1048")
     closed = re.findall(r"<details(?! open)[^>]*><summary[^>]*>(.*?)</summary>", page)
-    assert closed == ["Add a note", "Cancel this order", "Time in each step", "History"]
+    assert closed == ["All steps", "Add a note", "Cancel this order", "Time in each step", "History"]
     assert re.findall(r"<details open><summary>(.*?)</summary>", page) == ["All details"]
 
 
@@ -180,6 +180,21 @@ def test_the_line_of_steps_shows_where_the_order_is(client, step, number):
     states = [state for state, _ in shown]
     assert states == sorted(states, key=["past", "now", "next"].index) and [name for state, name in shown if state == "now"] == [NAMES[step]]
     assert len({name for _, name in shown}) == len(shown) and shown[-1][1] == NAMES["DISPATCHED"]
+
+
+@pytest.mark.parametrize("number", [*SAMPLE.values(), "SO-1053", "SO-1001", "SO-1014"])
+def test_the_closed_list_of_all_steps_says_the_same_as_the_line(client, number):
+    page = opened(client, number)
+    line = re.findall(r'<li class="(\w+)[^"]*"[^>]*><span>([^<]+)', page.split('class="track"')[1].split("</ol>")[0])
+    fold = re.search(r'<details class="fold all-steps"><summary>All steps</summary>\s*<ol>(.*?)</ol>', page, re.S)[1]  # closed: no "open"
+    words = {"past": "Done", "now": "Now", "next": "Next"}
+    assert re.findall(r"<li><div><span>([^<]+)</span><span class=\"\w+\">([^<]+)</span></div></li>", fold) == [(name, words[state]) for state, name in line]
+    assert "<a" not in fold and "<button" not in fold and (number != "SO-1053" or len(line) == 8)
+
+
+def test_the_line_beside_the_role_is_short(client):
+    assert "Demo with dummy data.</span>" in opened(client, "SO-1048") and "logins" not in opened(client, "SO-1048")
+    assert "a real version needs logins" in client.get("/start").text
 
 
 def test_my_work_says_what_to_do_in_every_step(client):

@@ -284,7 +284,7 @@ def test_the_sentence_on_my_work_fits_the_number_of_orders(client, db):  # 40 c
         client.cookies.set("role", role)
         page = client.get("/my-work").text
         return " ".join(re.search(r"<h1>My work</h1>\s*<p>(.*?)</p>", page, re.S)[1].split())
-    assert sentence("Transport") == "Transport: 2 open steps, 1 past the time limit. The most urgent is first."
+    assert sentence("Transport") == "Transport: 2 open steps, 1 past the time limit. The most urgent is first, compared with its time limit."
     do(db, "SO-1051", "cancel")
     assert sentence("Transport") == "Transport: 1 open step, 1 past the time limit."
     do(db, "SO-1049", "cancel")

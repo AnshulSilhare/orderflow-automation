@@ -22,9 +22,9 @@
   <ol class="work mails">
     {% for email in found %}
     <li>
-      <div>{% if email.order %}<a href="/orders/{{ email.number }}">{{ email.number }}</a>{% else %}{% for number in email.numbers[:3] %}<b>{{ number }}</b>{% else %}<b>No number</b>{% endfor %}{% if email.numbers | length > 3 %}<span class="muted">and more</span>{% endif %}{% endif %}</div>
+      <div>{% if email.order %}<a href="/orders/{{ email.number }}">{{ email.number }}</a>{% else %}{% for number in email.numbers[:3] %}<b>{{ number }}</b> {% else %}<b>No number</b>{% endfor %}{% if email.numbers | length > 3 %}<span class="muted">and more</span>{% endif %}{% endif %}</div>
       <div><p>{{ email.text if email.text | length <= max_note else email.text[:200] ~ "..." }}</p></div>
-      <div><span class="st {{ tones.get(email.result, "wait") }}">{{ email.result }}</span>{% if email.result == "Too long" %}<span class="muted">{{ email.text | length }} characters, {{ max_note }} at most</span>{% endif %}</div>
+      <div><span class="st {{ tones.get(email.result, "wait") }}">{{ email.result }}</span>{% if email.result == "Too long" %} <span class="muted">{{ email.text | length }} characters, {{ max_note }} at most</span>{% endif %}</div>
     </li>
     {% endfor %}
   </ol>

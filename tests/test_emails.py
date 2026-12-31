@@ -265,7 +265,7 @@ def test_a_signature_is_cut(sign_off):
         assert saved_text(message) == "Truck is late."
 
 
-@pytest.mark.parametrize("message", ["Truck is late. regards, asha", "Truck is late Regards Asha Demo", "Truck is late. Thanks & regards asha", "Truck is late. Thanks, Asha Demo", "Truck is late. Thanks. Asha Demo", "Truck is late. Thank You Asha Demo", "Truck is late.\nregards\nasha", "Truck is late.\nRegards, A. Demo"])
+@pytest.mark.parametrize("message", ["Truck is late. regards, asha", "Truck is late Regards Asha Demo", "Truck is late. Thanks & regards asha", "Truck is late. Thanks, Asha Demo", "Truck is late. Thanks. Asha Demo +91 00000 00000", "Truck is late. Thank You Asha Demo", "Truck is late.\nregards\nasha", "Truck is late.\nRegards, A. Demo"])
 def test_a_sign_off_and_a_name_on_one_line(message):
     assert saved_text(message).rstrip(".") == "Truck is late"
 
@@ -287,7 +287,7 @@ def test_the_older_email_below_is_cut(older):
 
 @pytest.mark.parametrize("block", [OUTLOOK, "_" * 32 + "\n" + OUTLOOK, "-----Original Message-----\n" + OUTLOOK, GMAIL, "Begin forwarded message:\n" + GMAIL.split("\n", 1)[1], GMAIL + OUTLOOK])
 def test_a_forward_keeps_the_text_after_the_subject_line(block):
-    for above in ("", f"Regards,\n{SIGNATURE}\n", f"Thanks,\n{SIGNATURE}\n"):
+    for above in ("", f"Regards,\n{SIGNATURE}\n", f"Thanks,\n{SIGNATURE}\n", "Hi Asha,\n", "Dear Sir,\nThanks\n"):
         for message in both(f"{above}{block}Truck has a puncture\nThanks & Regards\nRavi Sample\nManager"):
             assert saved_text(message, "FW: SO-1048 delayed") == "Truck has a puncture"
 
@@ -332,6 +332,79 @@ def test_a_transport_desk_in_the_signature_is_not_a_reason(client, db):
     client.post("/orders/SO-1055/suggest", data={"visit": get(db, "SO-1055").steps[-1].id})
     page = client.get("/orders/SO-1055").text
     assert "Customer request" in page and "Transport Desk" not in page and "Asha" not in page
+
+
+@pytest.mark.parametrize("sign_off", ["Regards", "REGARDS", "Regards,", "regards", "With Regards", "Thanks a lot", "Thanks again", "With thanks", "Thank you so much", "Warmly", "Best", "Cheers", "Dhanyavaad", "सादर", "धन्यवाद"])
+def test_a_sign_off_alone_on_a_line(sign_off):
+    for end in ("", ","):
+        for below in ("asha\n00000 00000", "asha demo\n+91 00000 00000", "Asha Demo\nTransport Desk", ""):
+            assert saved_text(f"Truck is late.\n{sign_off}{end}\n{below}") == "Truck is late."
+
+
+@pytest.mark.parametrize("above", ["Thanks", "Thanks,", "Thank you so much", "Best", "धन्यवाद", "Hi Team,\nThanks", "Regards", "Sent from my iPhone"])
+def test_text_below_a_sign_off_at_the_top_is_kept(above):
+    for text in ("Truck still late, reaching 6 pm.", "TRUCK STILL LATE", "ट्रक अभी लेट है"):
+        for below in ("", "\nThanks & Regards\nasha\n00000 00000"):
+            assert saved_text(f"{above}\n{text}{below}") == text
+
+
+def test_a_short_text_that_could_be_a_name_is_kept_with_the_subject_or_the_forward():
+    assert saved_text("Thanks\nAsha Demo", "SO-1048 broke down") == "SO-1048 broke down Asha Demo"
+    assert saved_text(f"Thanks\nAsha Demo\n{OUTLOOK}Truck has a puncture", "FW: SO-1048 delayed") == "Asha Demo Truck has a puncture"
+
+
+@pytest.mark.parametrize("end", ["regards, asha", "thanks, asha", "thanks asha", "Thanks asha", "thanks & regards, asha"])
+def test_small_letters_inside_a_line(end):
+    for phone in ("", " 00000 00000", ", +91 00000 00000", "\n+91-00000-00000"):
+        assert saved_text(f"Truck is late. {end}{phone}") == "Truck is late."
+    for more in (" will call 00000 00000", " demo", " 2 boxes short", "\nTruck reaches at 6 pm"):  # more than one word is left
+        assert saved_text(f"Truck is late. {end}{more}") == f"Truck is late. {end}{more}".replace("\n", " ")
+
+
+@pytest.mark.parametrize("message", ["With Regards, the payment is late", "Thanks and Regards, the delay is 2 hours", "With Regards, The payment is late", "WITH REGARDS, THE PAYMENT IS LATE", "No update as regards payment", "No update regards payment", "Truck needed? No thanks",
+                                     "Noted. Thanks. Vehicle MH12 AB is late", "Noted. Thanks. Asha Demo", "Noted. Thanks, Ravi Sample called, truck is late", "Regards, Asha is on leave, so the order waits", "Best price is not agreed", "Cheers team, truck is late", "Our best regards to all of you",
+                                     "from: Pune sent: 5 boxes", "Goods come from: Pune depot\nThey were sent: yesterday", "From: Pune depot\nTruck left late, no driver.\nDate: 28 Dec", "Hi Asha, truck is late", "Stock > 50 boxes", "Truck late -- Reached Pune"])
+def test_unclear_words_are_kept(message):
+    assert saved_text(message) == " ".join(message.split())
+
+
+def test_lines_with_an_arrow_are_removed_and_the_new_text_around_them_is_kept():
+    old = "> Old words\n> > Older words\n>\n>Regards\n"
+    for announced in ("", WROTE, "-----Original Message-----\n"):
+        for subject in ("RE: SO-1048", "SO-1048"):
+            assert saved_text(f"{announced}{old}Truck comes at 5 pm\nRegards\nasha", subject) == "Truck comes at 5 pm"
+            assert saved_text(f"Truck is late\n{announced}{old}Reaching 6 pm", subject) == "Truck is late Reaching 6 pm"
+            assert saved_text(f"Truck is late\nRegards\nasha\n{announced}{old}", subject) == "Truck is late"
+    assert saved_text(WROTE + old, "RE: SO-1048 broke down") == "RE: SO-1048 broke down"
+    quoted = "".join(f"> {line}\n" for line in (GMAIL + "Truck has a puncture").splitlines())
+    assert saved_text(quoted, "FW: SO-1048 delayed") == "Truck has a puncture"
+
+
+@pytest.mark.parametrize("block", [OUTLOOK.lower(), "from: ravi sample\nsent: monday\n", OUTLOOK.replace("Sent:", "To: " + "Mina Test <mina@example.com>; " * 60 + "\nSent:"), OUTLOOK.replace("Sent:", "To: " + "Mina Test <mina@example.com>;\n" * 60 + "Sent:")])
+def test_small_letters_and_a_long_from_block(block):
+    assert saved_text(f"Truck comes at 5 pm\n{block}Old words", "RE: SO-1048 delayed") == "Truck comes at 5 pm"
+    assert saved_text(f"{block}Truck has a puncture", "FW: SO-1048 delayed") == "Truck has a puncture"
+
+
+def test_a_line_at_the_top_is_not_an_older_email():
+    assert saved_text("______________\nTruck is late", "RE: SO-1048") == "Truck is late"
+
+
+def test_copied_text_has_a_space_between_the_parts(client):
+    page = send(client, "check", row(subject="SO-1048 SO-1049 SO-1050 SO-1051"), row("x" * 600)).text
+    assert "<b>SO-1048</b> <b>SO-1049</b> <b>SO-1050</b> <span" in page and 'Too long</span> <span class="muted">629 characters' in page
+
+
+def test_the_order_number_needs_the_dash(db):
+    assert results(db, row(subject="SO 1049")) == [NO_NUMBER]
+
+
+def test_twenty_normal_emails_are_read_fast():
+    """20 long emails with signatures and older emails, close to the largest paste."""
+    text = "\n".join(["Truck is late, reaching 6 pm. Thanks for waiting."] * 90 + ["Regards", SIGNATURE, OUTLOOK + "Old words\n" * 380])
+    start = datetime.now()
+    found = emails.read("\n".join([row(text)] * 20))
+    assert datetime.now() - start < timedelta(seconds=2) and len(found) == 20 and all("Old" not in email.text and "Asha" not in email.text for email in found)
 
 
 # How Excel copies cells
@@ -380,7 +453,7 @@ def test_twenty_rows_at_most(client, db):
 
 
 @pytest.mark.parametrize("pasted", ['"' * 199_000, '"a\t' * 60_000, "\n" * 199_000, row("a" * 190_000), row("@" * 190_000), row("SO-" * 60_000), row("<" * 190_000, sender="<" * 5000), row("x", sender="x" * 190_000),
-                                    *[row(part * (190_000 // len(part)), subject="FW: x") for part in ("On 28 Dec ", "From: ", "From: a Date: b Subject: x ", "From: a\nDate: b\nSubject: x\n", "Regards ", "thanks & ", "with best ", "A.", "-- A", "Thanks A", "-", "_", "To: a@b, ", "re:")],
+                                    *[row(part * (190_000 // len(part)), subject="FW: x") for part in ("On 28 Dec ", "From: ", "From: a Date: b Subject: x ", "From: a\nDate: b\nSubject: x\n", "Regards ", "thanks & ", "with best ", "A.", "-- A", "Thanks A", "-", "_", "To: a@b, ", "re:", "Regards\n", "thanks a ", "> a\n", "from:\nsent:\n", "From: a\n", "From: Subject: ", "1 ", "On 28 Dec 2026 \n>")],
                                     row("From: a Date: b Subject: x " + "To: a@b, " * 20_000, subject="FW: x")])
 def test_a_strange_text_does_not_block_the_app(pasted):
     start = datetime.now()
